@@ -84,10 +84,10 @@ class Fig:
             g = G.poly(p)
             for h in self.hair():
                 g = g.union(G.poly(h))
-            d = .13 * self.s
-            lim = self.aff(np.c_[np.cos(TH) * self.T * 1.16, np.sin(TH) * self.T * 1.16 + PY])
-            y0, y1 = self.at(0, -.95)[1], self.at(0, .3)[1]
-            self._temple = g.buffer(d).buffer(-d).difference(g).intersection(G.poly(lim)).intersection(box(-999, y0, 2999, y1)).buffer(2)
+            d = .20 * self.s
+            lim = self.aff(np.c_[np.cos(TH) * self.T * 1.22, np.sin(TH) * self.T * 1.22 + PY])
+            y0, y1 = self.at(0, -1.30)[1], self.at(0, .3)[1]
+            self._temple = g.buffer(d).buffer(-d).difference(g).intersection(G.poly(lim)).intersection(box(-999, y0, 2999, y1)).buffer(.035 * self.s)
         rs = G.rings(G.poly(p).union(self._temple))
         return max(rs, key=lambda q: abs(G.area(q)))
 
@@ -144,6 +144,35 @@ class Fig:
     def lips(self, x, y, w, h, curve=0.25, n=26):
         """Mouth outline: the resting smile, or the speaking shape of the current pose."""
         return viseme(self.talk, x, y, w, h)[0] if self.talk else grin(x, y, w, h, curve, n)
+
+    def beard(self, lift=0.0):
+        """Facial hair as canvas polygons (may be empty). The mouth keeps a clear window.
+        `lift` follows styles that draw the mouth higher than measured."""
+        from shapely.ops import unary_union
+        b = self.sp.beard
+        if not b:
+            return []
+        m, ch, base = self.sp.mouth, self.sp.chin, self.sp.nose['y']
+        my, w = m['y'] - lift, min(m['w'] / 2, .44)
+        up = min(base - lift + .10, my - .13)
+        tache = G.spline([(0, up + .02), (w * .45, up), (w * .95, my - .06), (w * 1.22, my + .07), (w * .85, my + .03), (w * .4, my - .045),
+                          (0, my - .055), (-w * .4, my - .045), (-w * .85, my + .03), (-w * 1.22, my + .07), (-w * .95, my - .06), (-w * .45, up)], 10, True)
+        parts = [G.poly(self.aff(tache))]
+        if b['kind'] != 'moustache':
+            face = G.poly(self.face(grow=.035 if b['strength'] > .5 else -.004, temples=False))
+            if b['kind'] == 'goatee':
+                x = w * 1.02
+                area = G.spline([(-x * 1.08, my + .02), (-x, my + .24), (-x * .72, ch - .06), (0, ch + .08), (x * .72, ch - .06), (x, my + .24), (x * 1.08, my + .02), (0, my - .02)], 12, True)
+                parts.append(G.poly(self.aff(area)).intersection(face.buffer(.05 * self.s)))
+            else:
+                line = G.spline([(-1.5, .10), (-.93, .22), (-.80, .58), (-w * 1.25, my - .10), (0, my - .05), (w * 1.25, my - .10), (.80, .58), (.93, .22), (1.5, .10)], 14)
+                area = np.vstack([line, [(1.6, ch + .5), (-1.6, ch + .5)]])
+                parts.append(G.poly(self.aff(area)).intersection(face))
+        g = unary_union(parts).buffer(3).buffer(-3)
+        if b['kind'] != 'moustache':
+            c, r = self.at(0, my + .035), np.array([w * .92 * self.w, .115]) * self.s
+            g = g.difference(G.poly(G.ellipse(c[0], c[1], r[0], r[1], n=60)))
+        return G.rings(g)
 
     @property
     def smile(self):
@@ -306,6 +335,27 @@ def draw_grin(s, f, x, y, w, h, curve=0.25, dark='#6d2f35', tongue='#e07a78', te
     if line:
         s.line(g, line, lw, closed=True)
     return s
+
+
+def draw_glasses(s, f, lift=0.0, spread=1.0, k=1.0):
+    """The person's own glasses: measured colour and weight, lenses centred on the drawn eyes."""
+    g = f.sp.glasses
+    if not g:
+        return
+    lw = (5 + 6 * g['thick']) * f.s / 165
+    eyes = {q: f.eye(q, lift, spread)[:2] for q in 'LR'}
+    gap = abs(eyes['R'][0] - eyes['L'][0])
+    rx, ry = min(.40 * gap, .40 * f.s) * k, .30 * f.s * k
+    for q, sx in (('L', -1), ('R', 1)):
+        x, y = eyes[q]
+        t = np.linspace(0, 2 * np.pi, 80, endpoint=False)
+        lens = np.c_[x + sx * 3 + rx * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** .8, y + 4 + ry * np.sign(np.sin(t)) * np.abs(np.sin(t)) ** .8]
+        s.path(lens, g['color'] if g['dark'] else f.pal.skin_l, opacity=.58 if g['dark'] else .35)
+        side = f.at(sx * 1.0, -.06)
+        s.line(np.array([(x + sx * (rx + 3), y - ry * .30), side]), g['color'], lw * .9)
+        s.line(lens, g['color'], lw, closed=True)
+    (xl, yl), (xr, yr) = eyes['L'], eyes['R']
+    s.line(G.bezier((xl + rx - 3, yl - ry * .12), ((xl + xr) / 2, (yl + yr) / 2 - ry * .55), (xr - rx + 3, yr - ry * .12), n=16), g['color'], lw)
 
 
 def draw_brows(s, fg, color=None, lift=0.0, spread=1.0, thick=1.0, ends=(.45, .8)):

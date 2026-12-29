@@ -181,6 +181,34 @@ def test_cli_errors(tmp_path, capsys):
     assert main([str(tmp_path / 'missing.jpg'), '-o', str(tmp_path)]) == 1
 
 
+GLASSES, BEARD = dict(color='#3a2a22', thick=.6, dark=False), dict(kind='full', color='#3a2a22', strength=1.0)
+
+
+def test_storybook_is_personal(tmp_path):
+    draw = lambda **k: np.asarray(REG['storybook'].render(Ctx(demo_spec(**k)), 256)[0], float)[..., :3]
+    base = draw()
+    kinds = [dict(BEARD, kind=k) for k in ('moustache', 'goatee', 'full')]
+    looks = [base, draw(glasses=GLASSES), draw(glasses=dict(GLASSES, dark=True)), *(draw(beard=b) for b in kinds),
+             *(draw(accents=[a]) for a in ('#6a7fd0', '#5a9e4a', '#d0505a', '#999999'))]
+    for i, a in enumerate(looks):
+        for b in looks[:i]:
+            assert (np.abs(a - b).max(-1) > .08).sum() > 60
+    c = Ctx(demo_spec(glasses=dict(GLASSES, dark=True), beard=BEARD))          # still blinks and talks behind all that
+    rig.save(rig.build(REG['storybook'], c, 384), tmp_path)
+    p = Puppet(tmp_path, 'storybook')
+    rest = p.frame()
+    assert (np.abs(p.frame(blink=1) - rest).max(-1) > .1).sum() > 40
+    assert (np.abs(p.frame('A') - rest).max(-1) > .1).sum() > 100
+
+
+def test_nothing_is_invented_on_a_plain_face():
+    from avatarlab import extras
+    r = np.random.default_rng(0)
+    lm = np.c_[r.uniform(300, 700, (478, 2)), np.zeros(478)]
+    lm[[33, 133, 160, 144, 158, 153], :2], lm[[263, 362, 387, 373, 385, 380], :2] = (420, 440), (600, 440)
+    assert extras.find(np.full((1024, 1024, 3), (.8, .62, .5), np.float32), lm) == ({}, {})
+
+
 def test_photo_without_face(tmp_path):
     from avatarlab import analyze
     Image.new('RGB', (320, 320), '#88aacc').save(tmp_path / 'sky.png')

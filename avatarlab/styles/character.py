@@ -2,7 +2,7 @@
 import numpy as np
 from . import style
 from .. import color as K, geom as G, raster as R
-from ..figure import (Fig, draw_bust, draw_ears, draw_grin, draw_brows, arc, strands, shine, inside, viseme)
+from ..figure import (Fig, draw_bust, draw_ears, draw_grin, draw_brows, arc, strands, shine, inside, viseme, draw_glasses)
 from ..svg import SVG
 
 
@@ -143,22 +143,55 @@ def faceless(c):
     return s
 
 
+def sprig(s, p, sx, greens, r):
+    """One plant beside the head. Which plant grows there depends on the main colour found behind the person."""
+    L, C, H = K.lch(p.acc)
+    kind = 'olive' if C < .045 else 'leaf' if 95 <= H < 175 else 'berry' if 45 <= H < 95 else 'bell' if 175 <= H < 325 else 'blossom'
+    stem = G.bezier((512 + sx * 330, 1040), (512 + sx * 470, 640), (512 + sx * 350, 250), n=60)
+    if kind == 'leaf':
+        s.line(stem, greens[2], 8)
+        for i in range(6, 58, 6):
+            for sd in (-1, 1):
+                s.path(leaf(*stem[i], 100 - i * .8, -90 + sd * 52 + sx * 5, .36), greens[r.integers(4)])
+        s.path(leaf(*stem[-1], 70, -95, .36), greens[1])
+        return
+    sage = [K.from_lch(q, .055, 135) for q in (.60, .68, .75)]
+    s.line(stem, sage[0], 7)
+    petal, deep = p.tint(.74, .115), p.tint(.60, .125)
+    for n, i in enumerate(range(6, 58, 5)):
+        q, sd, z = stem[i], (-1) ** n, 1 - i / 130
+        if kind == 'olive':
+            for sd in (-1, 1):
+                s.path(leaf(*q, 104 * z, -90 + sd * 34 + sx * 5, .20), sage[r.integers(3)])
+            if n % 3 == 1:
+                s.ell(q[0] + 22, q[1] + 20, 11, 15, deep, rot=-14)
+            continue
+        s.path(leaf(*q, 84 * z, -90 - sd * 50, .30), sage[r.integers(3)])
+        e = q + np.array([sd * 58, -34]) * z
+        s.line(G.bezier(q, (q[0] + sd * 34 * z, q[1] - 4), e, n=10), sage[0], 5)
+        if kind == 'berry':
+            for a, b, w in ((0, 0, 17), (sd * 22, 20, 14), (-sd * 6, 28, 13)):
+                s.circle(e[0] + a * z, e[1] + b * z, w * z, deep if w == 14 else petal)
+        elif kind == 'bell':
+            s.path(G.spline([e + np.array(v) * z for v in ((0, -6), (15, 6), (17, 24), (25, 38), (8, 33), (0, 41), (-8, 33), (-25, 38), (-17, 24), (-15, 6))], 6, True),
+                   (petal, deep)[n % 2])
+        else:
+            for a in np.radians(np.arange(0, 360, 72) + n * 20):
+                s.circle(e[0] + np.cos(a) * 15 * z, e[1] + np.sin(a) * 15 * z, 13 * z, petal)
+            s.circle(*e, 8 * z, deep)
+    s.path(leaf(*stem[-1], 62, -95, .30), sage[1])
+
+
 @style('storybook', 'Nordic Storybook', 'Clean characters', 'Dot eyes, rosy cheeks and printed grain, like a picture-book page.')
 def storybook(c):
-    f = Fig(c.spec, cy=500, s=165, round=.9, down=.80, power=2.15, w=1.08, pose=c)
+    f = Fig(c.spec, cy=500, s=165, round=.42, down=.80, power=2.15, w=1.08, pose=c)
     p, s = f.pal, SVG()
     bg = K.from_lch(.93, .03, 82)
     s.rect(0, 0, 1024, 1024, bg)
     r = np.random.default_rng(5)
     greens = [p.tint(.68, .10), p.tint(.76, .10), p.tint(.60, .085, 14), p.tint(.82, .08)]
     for sx in (-1, 1):                                   # two sprigs frame the head
-        stem = G.bezier((512 + sx * 330, 1040), (512 + sx * 470, 640), (512 + sx * 350, 250), n=60)
-        s.line(stem, greens[2], 8)
-        for i in range(6, 58, 6):
-            q = stem[i]
-            for sd in (-1, 1):
-                s.path(leaf(*q, 100 - i * .8, -90 + sd * 52 + sx * 5, .36), greens[r.integers(4)])
-        s.path(leaf(*stem[-1], 70, -95, .36), greens[1])
+        sprig(s, p, sx, greens, r)
     b = f.bust(drop=.16, slope=.34, width=1.25, neck=.33)
     s.path(b['neck'], p.skin_d)
     s.path(b['torso'], p.cloth)
@@ -170,22 +203,32 @@ def storybook(c):
     s.path(f.face(), p.skin)
     for sx in (-1, 1):
         s.circle(*f.at(sx * .60, .52), 42, p.blush, opacity=.62)
+    for q in f.beard(.13):
+        s.path(q, c.spec.beard['color'], opacity=.30 + .70 * c.spec.beard['strength'])
     for h in f.hair(.07, 90, .02):
         s.path(h, p.hair)
         with s.group(clip_path=s.clip(h)):
             for q in strands(f, 10, (.35, .97)):
                 s.line(q, p.hair_l, 4, opacity=.85)
     draw_brows(s, f, lift=.08, thick=.9)
+    deep = 2.5 if K.lch(p.skin)[0] < .52 else 0
     for k in 'LR':
         x, y, *_ = f.eye(k, -.06, .93)
-        s.line(arc(x, y, 17, -8), p.ink, 8) if c.blink else s.circle(x, y, 12.5, p.ink)
-    x, y = f.at(0, .46)
-    s.path(G.taper(G.bezier((x - 4, y - 20), (x + 22, y + 10), (x - 6, y + 12)), 6, 6), p.skin_dd)
+        e = c.spec.eyes[k]
+        tall = np.clip(12.5 + 26 * (e['h'] / e['w'] - .32), 10, 16.5)       # wide open or narrow, still a dot
+        s.line(arc(x, y, 17, -8), '#120c0c' if deep else p.ink, 8 + deep) if c.blink else s.ell(x, y, np.clip(12.5 + 30 * (e['w'] - .40), 10.5, 14) + deep, tall + deep, '#120c0c' if deep else p.ink)
+        if deep and not c.blink:                                             # dark eyes on deep skin need a catchlight to be seen
+            s.circle(x + 4.5, y - 5.5, 4.2, '#fff6ea')
+    n = c.spec.nose                                                      # the measured nose: how long, how wide
+    x, y = f.at(0, np.clip(n['y'] - .19, .34, .62))
+    v = np.clip(22 + 75 * (n['w'] - .50), 13, 36)
+    s.path(G.taper(G.bezier((x - 4, y - 20), (x + v, y + 10), (x - 6, y + 12)), 6, 6), p.skin_dd)
+    draw_glasses(s, f, -.06, .93)
     x, y, w = f.mouth()
     if c.mouth:
         draw_grin(s, f, x, y - 28, w * .68, 42, dark=inside(p, '#6d2f35'), line=K.tweak(p.lips, dL=-.12), lw=5)
     else:
-        s.line(arc(x, y - 30, w * .62, 24), K.tweak(p.lips, dL=-.12), 9)
+        s.line(arc(x, y - 30, w * .62, 13 + 15 * np.clip(f.smile, 0, 1)), K.tweak(p.lips, dL=-.12), 9)
     im = R.flat(s.png())
     n = R.noise(1024, 1.6, 1) * .75 + R.noise(1024, 90, 2) * .12
     speck = R.clamp(R.noise(1024, 2.2, 9) - 1.9)[..., None]

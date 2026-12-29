@@ -19,7 +19,7 @@ test = ["pytest>=8", "pytest-xdist>=3"]
 avatarlab = "avatarlab.cli:main"
 
 [tool.setuptools.package-data]
-avatarlab = ["gallery.html", "player/*"]
+avatarlab = ["gallery.html", "extras.npz", "player/*"]
 
 [tool.setuptools.packages.find]
 include = ["avatarlab*"]

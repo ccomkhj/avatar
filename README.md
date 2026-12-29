@@ -71,7 +71,11 @@ image, svg = load()['soft-flat'].render(Ctx(spec, photo), 1024)
 
 One person, facing the camera, hair visible, even light. The tool warns when something covers the hair or face, or when the head is turned.
 
-Not drawn yet: glasses, beards, hats, jewellery. Clothes are simplified to a collar, crew neck or V-neck in the measured colour.
+**Made from each person's photo:** head shape, hairstyle and hairline, ears, eyebrows, colours of skin, hair, lips and clothes, collar type. Nordic Storybook goes furthest: it also follows eye size, nose, smile, **glasses** (frame colour, thin or bold, sunglasses) and **facial hair** (moustache, goatee, full beard, stubble), and the plant beside the head comes from the main colour behind the person.
+
+Glasses and beards are found by two tiny linear models (`extras.npz`, 10 KB) fitted on the public research photo set *Labeled Faces in the Wild*. On people they were not fitted on, they find 91 % of glasses (1 % false alarms) and 91 % of beards (5 % false alarms, mostly stubble). When they are wrong, use `--no-glasses` or `--no-beard`, or edit `glasses` and `beard` in `spec.json`. The photo set was made for research, so check its terms before commercial use.
+
+Not drawn yet: hats, jewellery, curls (only the outline of curly hair), and glasses or beards in styles other than Nordic Storybook. Clothes are simplified to a collar, crew neck or V-neck in the measured colour.
 
 ## Styles
 

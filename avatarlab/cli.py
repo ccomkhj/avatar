@@ -65,7 +65,7 @@ def _job(sid, out, size, animate, circle, motion):
     return sid, files, time.time() - t
 
 
-def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, circle=False, draft=False, motion=True, log=print):
+def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, circle=False, draft=False, motion=True, glasses=None, beard=None, log=print):
     """Render styles for one photo. Returns (spec, {style id: [files]}, {style id: error})."""
     from .analyze import analyze
     from .styles import load
@@ -77,6 +77,10 @@ def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, cir
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     spec, photo = analyze(photo_path)
+    if glasses is False:
+        spec.glasses = {}
+    if beard is False:
+        spec.beard = {}
     for w in spec.warnings:
         log(f'note: {w}')
     spec.save(out / 'spec.json')
@@ -111,6 +115,8 @@ def main(argv=None):
     ap.add_argument('--size', type=int, default=1024, help='PNG size in pixels (default: 1024)')
     ap.add_argument('--animate', action='store_true', help='also write a looping animated WebP: blink, talk, point')
     ap.add_argument('--still', action='store_true', help='pictures only: skip the moving parts and the gallery page (faster)')
+    ap.add_argument('--no-glasses', action='store_true', help='draw no glasses, whatever the photo shows')
+    ap.add_argument('--no-beard', action='store_true', help='draw no facial hair, whatever the photo shows')
     ap.add_argument('--circle', action='store_true', help='also write circular, transparent cut-outs')
     ap.add_argument('--draft', action='store_true', help='fast, lower-resolution 3D styles')
     ap.add_argument('-j', '--jobs', type=int, help='parallel workers (default: all cores)')
@@ -129,7 +135,8 @@ def main(argv=None):
         ap.error('give a photo, or --list')
     from .analyze import NoFace
     try:
-        _, done, errors = build(a.photo, a.out, a.styles.split(',') if a.styles else None, a.size, a.jobs, a.animate, a.circle, a.draft, not a.still)
+        _, done, errors = build(a.photo, a.out, a.styles.split(',') if a.styles else None, a.size, a.jobs, a.animate, a.circle, a.draft, not a.still,
+                                glasses=False if a.no_glasses else None, beard=False if a.no_beard else None)
     except (NoFace, KeyError, FileNotFoundError) as e:
         print(f'error: {e.args[0] if e.args else e}', file=sys.stderr)
         return 1

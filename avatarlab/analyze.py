@@ -13,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
-from . import color as K, geom as G
+from . import color as K, extras, geom as G
 
 MODELS = {
     'face_landmarker.task': 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
@@ -57,8 +57,8 @@ class FaceSpec:
     eye_color: str
     cloth: str
     accents: list        # colours found in the scene behind the person
-    glasses: bool = False
-    beard: float = 0.0
+    glasses: dict = field(default_factory=dict)   # {} or {color, thick, dark}
+    beard: dict = field(default_factory=dict)     # {} or {kind: moustache|goatee|full, color, strength}
     traits: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
 
@@ -202,6 +202,7 @@ def analyze(path):
     hairs, tips, part, long_ = _hair(hair, chin, contour)
     outfit, neck_v = _outfit(neck, cloth, chin)
     pal = _palette(rgbf, face, hair, cloth, lab == 0, valid, px)
+    glasses, beard = extras.find(rgbf, px)
     tr = dict(aspect=chin, jaw=float(contour[int(np.degrees(np.arctan2(1.15 - PY, 0.75)) / 2)]),
               eye_open=float(np.mean([e['h'] / e['w'] for e in eyes.values()])), smile=mouth['smile'],
               brow=float(np.mean([b['t'] for b in brows.values()])))
@@ -216,7 +217,7 @@ def analyze(path):
     if d > .33:
         warn.append('The head is turned to one side. A frontal photo gives a better likeness.')
     return FaceSpec(warnings=warn, contour=np.round(contour, 4).tolist(), chin=chin, eyes=eyes, brows=brows, nose=nose, mouth=mouth, ears=ears,
-                    hair=hairs, hair_tips=tips, hair_part=part, hair_long=long_, outfit=outfit, neck_v=neck_v,
+                    hair=hairs, hair_tips=tips, hair_part=part, hair_long=long_, outfit=outfit, neck_v=neck_v, glasses=glasses, beard=beard,
                     traits=tr, **pal), photo
 
 
@@ -294,12 +295,21 @@ def _ears(face, contour):
 
 
 def _hair(m, chin, contour):
-    m = m.astype(np.uint8)
-    n, l, st, _ = cv2.connectedComponentsWithStats(m)
+    # Only hair that belongs to this head: other people stand in the background.
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    x, y = (xx - OX) / U, (yy - OY) / U
+    r = np.hypot(x, y - PY) / np.interp(np.arctan2(y - PY, x) % (2 * np.pi), np.radians(np.arange(0, 360, 2)), contour, period=2 * np.pi)
+    far = np.where(y < .1, 1.62, np.where(y < chin, 2.1, 9))                   # hair stands up less than it hangs down
+    m = (m & (r < far) & (np.abs(x) < 1.95)).astype(np.uint8)
+    core = cv2.erode(m, np.ones((9, 9), np.uint8))                              # cut thin bridges to a neighbour
+    n, l, st, _ = cv2.connectedComponentsWithStats(core)
     keep = np.zeros_like(m)
     for i in range(1, n):
-        if st[i, 4] > 0.06 * U * U:
-            keep[l == i] = 1
+        c = l == i
+        touch = (c & (r < 1.22) & (y < .75)).sum()
+        if st[i, 4] > 0.05 * U * U and touch > max(.012 * U * U, .10 * min(st[i, 4], U * U)):
+            keep[c] = 1
+    keep = cv2.dilate(keep, np.ones((13, 13), np.uint8)) & m
     g = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 3)
     cs, _ = cv2.findContours((g > 0.5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     out = []
@@ -370,12 +380,17 @@ def _palette(rgb, face, hair, cloth, bg, valid, px):
         if abs(gap) > 0.05:                               # read the colour from the lit half
             v = r if gap > 0 else l
     L, C, H = K.lch(_hex(_median(v, 20, 75)))
-    skin = K.from_lch(np.clip(L + lift, 0.30, 0.90), np.clip(C, 0.04, 0.098), np.clip(H, 48, 72))
+    skin = K.from_lch(np.clip(L + lift, 0.30, 0.90), np.clip(C, 0.055, 0.098), np.clip(H, 48, 72))
     if hair.sum() > 800:
         dark = np.median(lab[hair][:, 0]) < 0.40         # highlights mislead on dark hair, shadows on fair hair
         L, C, H = K.lch(_hex(_median(lab[hair], *((15, 65) if dark else (40, 92)))))
+        lit = K.lch(_hex(_median(lab[hair], 60, 92)))    # red hair only shows its colour where light falls on it
+        if dark and lit[1] > .062 and 22 < lit[2] < 62:
+            L, C, H = min(L + .6 * (lit[0] - L), .46), lit[1], lit[2]
         if 76 < H < 125:                                  # blond photographs slightly green
             H = 76
+        if 95 < H < 300 and C < .055:                     # coloured light, not coloured hair
+            C, H = min(C, .012), 60
         hc = K.from_lch(np.clip(L, 0.265, 0.9), np.clip(C * 1.15, 0.012, 0.14), H)
     else:
         hc = K.from_lch(0.32, 0.03, 50)
