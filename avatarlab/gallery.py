@@ -1,21 +1,21 @@
-"""Writes a self-contained review page next to the rendered avatars."""
+"""Writes the review page: every avatar live, with its blink, talk and point controls."""
+import base64
 import json
+import shutil
 from pathlib import Path
-from PIL import Image
 
+HERE = Path(__file__).parent
 # Good first choices: read well at 24 px, wear well over months of daily use.
 START_HERE = ['soft-flat', 'toy-gloss', 'ink-doodle', 'chibi', 'vinyl', 'amigurumi', 'enamel-pin', 'riso', 'bear-hood', 'leaf-sprite']
 
 
-def write(out, styles, files, px=720):
+def write(out, styles, files=None):
     out = Path(out)
-    g = out / 'gallery'
-    g.mkdir(exist_ok=True)
     data = []
     for i, s in enumerate(styles, 1):
-        blink = f'{s.id}-blink.png' in files[s.id]
-        for k in ('', '-blink') if blink else ('',):
-            Image.open(out / f'{s.id}{k}.png').convert('RGB').resize((px, px), Image.LANCZOS).save(g / f'{s.id}{k}.webp', quality=86, method=5)
-        data.append(dict(id=s.id, i=i, n=s.name, f=s.family, b=s.blurb, k=int(blink), r=int(s.id in START_HERE)))
-    html = (Path(__file__).parent / 'gallery.html').read_text()
-    (out / 'index.html').write_text(html.replace('/*DATA*/[]', json.dumps(data)))
+        m = json.loads((out / 'rig' / f'{s.id}.json').read_text())
+        data.append(dict(id=s.id, i=i, n=s.name, f=s.family, b=s.blurb, r=int(s.id in START_HERE), m=m))
+    voice = base64.b64encode((HERE / 'player' / 'hello.mp3').read_bytes()).decode()
+    html = (HERE / 'gallery.html').read_text().replace('/*VOICE*/', voice).replace('/*DATA*/[]', json.dumps(data, separators=(',', ':')))
+    (out / 'index.html').write_text(html)
+    shutil.copy(HERE / 'player' / 'avatar.js', out / 'avatar.js')

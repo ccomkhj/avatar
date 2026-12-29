@@ -3,7 +3,7 @@ import numpy as np
 from . import style
 from .character import leaf, leafy
 from .. import color as K, geom as G, raster as R
-from ..figure import Fig, draw_grin, draw_brows, arc, grin, strands, shine
+from ..figure import Fig, draw_grin, draw_brows, arc, strands
 from ..svg import SVG, mask
 
 F = np.float32
@@ -22,7 +22,7 @@ def soft_eyes(s, f, r=22, lift=-.08, spread=1.0, col=None, ry=1.18):
 
 @style('bear-hood', 'Cosy Bear Hood', 'Alter egos', 'You in a plush bear onesie. Peak comfort.')
 def bear_hood(c):
-    f = Fig(c.spec, cy=520, s=176, round=1.0, down=.72, up=.86, power=2.2, w=1.04, blink=c.blink)
+    f = Fig(c.spec, cy=520, s=176, round=1.0, down=.72, up=.86, power=2.2, w=1.04, pose=c)
     p, s = f.pal, SVG()
     fur, fur_d, fur_l, inn = '#b98357', '#9a6841', '#cf9d72', '#f3d9b8'
     s.rect(0, 0, 1024, 1024, s.linear([K.from_lch(.90, .05, 230), K.from_lch(.94, .035, 70)]))
@@ -61,13 +61,15 @@ def bear_hood(c):
     x, y = f.at(0, .55)
     s.path(G.taper(arc(x, y, 13, 6), 4, 4, 8), p.skin_dd)
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 24, w * .72, 42, .2)
+    draw_grin(s, f, x, y - 24, w * .72, 42, .2)
     for sx in (-1, 1):                                     # hood face
         s.ell(512 + sx * 72, 262, 14, 17, '#3a2519')
         s.circle(512 + sx * 72 + 4, 256, 5, '#fff')
     s.ell(512, 286, 36, 25, inn)
     s.ell(512, 278, 16, 11, '#3a2519')
     for sx in (-1, 1):                                     # paws on the belly
+        if c.hide == ('L' if sx < 0 else 'R'):
+            continue
         s.ell(512 + sx * 128, cy + 170, 54, 47, fur_l, rot=sx * -20)
         for j in (-1, 0, 1):
             s.line(G.P((512 + sx * 100 + j * 3, cy + 168 + j * 16), (512 + sx * 84 + j * 3, cy + 166 + j * 18)), fur_d, 6)
@@ -79,7 +81,7 @@ def bear_hood(c):
 
 @style('leaf-sprite', 'Garden Sprite', 'Alter egos', 'Grown from the plants in your background: leafy hair in your own hairstyle.')
 def leaf_sprite(c):
-    f = Fig(c.spec, cy=500, s=196, round=1.0, down=.70, up=.92, power=2.15, w=1.03, blink=c.blink)
+    f = Fig(c.spec, cy=500, s=196, round=1.0, down=.70, up=.92, power=2.15, w=1.03, pose=c)
     p, s = f.pal, SVG()
     g = lambda L, C=.15, d=0: p.tint(L, C, d)
     s.rect(0, 0, 1024, 1024, s.radial([K.from_lch(.965, .04, 100), K.from_lch(.89, .075, 92)], 512, 430, 720))
@@ -92,6 +94,8 @@ def leaf_sprite(c):
     skin_d = K.tweak(skin, dL=-.07, c=1.4)
     # terracotta pot, soil and little leaf arms
     for sx in (-1, 1):
+        if c.hide == ('L' if sx < 0 else 'R'):
+            continue
         s.path(leaf(512 + sx * 78, cy + 78, 176, -28 if sx > 0 else 208, .30), g(.70), stroke=g(.56), stroke_width=5)
         a = np.radians(-28 if sx > 0 else 208)
         s.line(G.P((512 + sx * 80, cy + 78), (512 + sx * 78 + 140 * np.cos(a), cy + 78 + 140 * np.sin(a))), g(.86, .1), 4)
@@ -149,13 +153,13 @@ def leaf_sprite(c):
     for sx in (-1, 1):
         s.ell(*f.at(sx * .70, .60), 40, 25, '#f59a86', opacity=.7)
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 26, w * .70, 44, .18)
+    draw_grin(s, f, x, y - 26, w * .70, 44, .18)
     return s
 
 
 @style('cat-self', 'Cat You', 'Alter egos', 'A cat with your hair as its markings, your brows and your grin.')
 def cat_self(c):
-    f = Fig(c.spec, cy=500, s=196, round=1.0, down=.70, up=.80, power=2.3, w=1.16, blink=c.blink)
+    f = Fig(c.spec, cy=500, s=196, round=1.0, down=.70, up=.80, power=2.3, w=1.16, pose=c)
     p, s = f.pal, SVG()
     L, C, H = K.lch(p.hair)
     fur = K.from_lch(.90, .045, 72)
@@ -197,8 +201,10 @@ def cat_self(c):
     draw_brows(s, f, K.tweak(p.hair, dL=-.02), .16, 1.0, .9)
     s.path(G.spline(G.P((x - 25, y - 13), (x, y - 18), (x + 25, y - 13), (x, y + 13)), 8, True), '#e77f83')
     s.ell(x - 7, y - 9, 7, 4, '#fff', opacity=.7)
-    if c.spec.mouth['smile'] > .2:
-        draw_grin(s, x, y + 28, 50, 42, .05, tooth_h=.0, teeth=None, dark='#7c3038')
+    if c.mouth:
+        draw_grin(s, f, x, y + 30, 40, 40, dark='#7c3038', teeth=None)
+    elif c.spec.mouth['smile'] > .2:
+        draw_grin(s, f, x, y + 28, 50, 42, .05, tooth_h=.0, teeth=None, dark='#7c3038')
         for sx in (-1, 1):
             s.path(G.P((x + sx * 34, y + 27), (x + sx * 20, y + 30), (x + sx * 25, y + 47)), '#fff')
     s.line(np.vstack([G.bezier((x - 66, y + 24), (x - 34, y + 50), (x, y + 24)), G.bezier((x, y + 24), (x + 34, y + 50), (x + 66, y + 24))]), '#4a342c', 8)
@@ -208,6 +214,8 @@ def cat_self(c):
         for j in range(3):
             s.path(G.taper(G.bezier((x + sx * 92, y + 14 + j * 15), (x + sx * 170, y - 4 + j * 22), (x + sx * 246, y - 8 + j * 33)), 5, 1), '#fffaf2')
     for sx in (-1, 1):                                     # paws
+        if c.hide == ('L' if sx < 0 else 'R'):
+            continue
         s.ell(512 + sx * 98, 996, 74, 50, '#fffaf1')
         for j in (-1, 0, 1):
             s.line(G.P((512 + sx * 98 + j * 24, 986), (512 + sx * 98 + j * 25, 1008)), fur_d, 6)
@@ -216,7 +224,7 @@ def cat_self(c):
 
 @style('robot', 'Friendly Robot', 'Alter egos', 'Screen-faced helper bot with your fringe as a head plate.')
 def robot(c):
-    f = Fig(c.spec, cy=492, s=196, round=1.0, down=.66, up=.84, power=4.2, w=1.10, blink=c.blink)
+    f = Fig(c.spec, cy=492, s=196, round=1.0, down=.66, up=.84, power=4.2, w=1.10, pose=c)
     p, s = f.pal, SVG()
     sh, sh_d, sh_l, led = '#eef1f5', '#c3ccd9', '#ffffff', K.from_lch(.88, .17, K.lch(p.acc)[2])
     s.rect(0, 0, 1024, 1024, s.linear([K.from_lch(.78, .10, 215), K.from_lch(.66, .12, 245)]))
@@ -227,6 +235,8 @@ def robot(c):
     for i in range(3):
         s.rect(456, cy + 14 + i * 20, 112, 9, '#5c6677', 4)
     for sx in (-1, 1):                                     # arms
+        if c.hide == ('L' if sx < 0 else 'R'):
+            continue
         q = G.bezier((512 + sx * 200, cy + 160), (512 + sx * 300, cy + 190), (512 + sx * 292, cy + 310))
         s.line(q, '#5c6677', 46)
         s.line(q, '#7d8899', 30, stroke_dasharray='5 15', stroke_linecap='butt')
@@ -266,8 +276,8 @@ def robot(c):
                 else:
                     s.rect(x - 25, y - 36, 50, 72, led, 24)
             x, y, w = f.mouth()
-            if c.spec.mouth['smile'] > .2:
-                s.path(grin(x, y - 18, w * .72, 44, .1), led, stroke=led, stroke_width=10, stroke_linejoin='round')
+            if c.mouth or c.spec.mouth['smile'] > .2:
+                s.path(f.lips(x, y - 18, w * .72, 44, .1), led, stroke=led, stroke_width=10, stroke_linejoin='round')
             else:
                 s.line(G.P((x - 40, y), (x + 40, y)), led, 14)
     if not c.blink:

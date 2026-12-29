@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "avatarlab"
-version = "0.1.0"
-description = "Turn one photo into dozens of hand-designed 2D avatars, entirely on your own machine."
+version = "0.2.0"
+description = "Turn one photo into dozens of 2D avatars that blink, talk and point, entirely on your own machine."
 requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.26", "scipy>=1.11", "pillow>=10", "opencv-python-headless>=4.8",
@@ -19,7 +19,7 @@ test = ["pytest>=8", "pytest-xdist>=3"]
 avatarlab = "avatarlab.cli:main"
 
 [tool.setuptools.package-data]
-avatarlab = ["gallery.html"]
+avatarlab = ["gallery.html", "player/*"]
 
 [tool.setuptools.packages.find]
 include = ["avatarlab*"]

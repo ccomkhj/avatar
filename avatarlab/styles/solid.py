@@ -1,9 +1,8 @@
 """Real 3D: every one of these is modelled and lit by the raymarcher in sdf.py."""
 import numpy as np
 from . import style
-from .. import color as K, geom as G, raster as R, sdf as D
-from ..figure import Fig, arc, grin
-from ..svg import SVG
+from .. import color as K, geom as G, sdf as D
+from ..figure import Fig, arc, inside, viseme
 
 F = np.float32
 
@@ -87,16 +86,18 @@ def _grooves(hd, p, amp=.018, fr=17):
 
 @style('clay', 'Clay Bust', 'Real 3D', 'Modelled in soft clay under studio light, thumbprints included.')
 def clay(c):
-    hd = Head(c.spec, round=.6, down=.82, power=2.2)
+    hd = Head(c.spec, pose=c, round=.6, down=.82, power=2.2)
     f, p_ = hd.f, hd.pal
     ch = hd.chin
     eyes = [(f.at(sx * .43, .02) * [1, -1]) for sx in (-1, 1)]
     ez = [float(hd.z(*e)[0]) for e in eyes]
     m = c.spec.mouth
     mx, my = f.at(0, m['y'])
-    gp = grin(0, my - .10, m['w'] * .43, .23, .26) * [1, -1]
+    gp = f.lips(0, my - .10, m['w'] * .43, .23, .26) * [1, -1]
     gf = D.Field2D([gp], -2, 2, 400)
-    teeth = D.Field2D([np.vstack([gp[:26], gp[:26][::-1] - [0, .095]])], -2, 2, 400)
+    tp = viseme(c.mouth, 0, my - .10, m['w'] * .43, .23)[1] if c.mouth else np.vstack([gp[:26], gp[:26][::-1] - [0, .095]]) * [1, -1]
+    teeth = D.Field2D([tp * [1, -1]], -2, 2, 400) if tp is not None else None
+    lip_y, lip_w = (gp[:, 1].min() + .015, min(.15, np.ptp(gp[:, 0]) * .4)) if c.mouth else (-my - .15, .15)
     brows = [hd.on(f.brow(k, .04)[0][::3], .015) for k in 'LR']
     lids = [hd.on(arc(e[0], -e[1] + .03, .13, -.06, 9), .012) for e in eyes]
     nz = float(hd.z(0, -f.at(0, .42)[1])[0])
@@ -130,9 +131,10 @@ def clay(c):
         mz = float(hd.z(0, -my)[0])
         face = D.smax(face, -np.maximum(g, mz - .30 - p[:, 2]), .035)
         s.add(D.smin(face, hd.d_ears(p), .05), 0)
-        s.add(np.maximum(teeth(p[:, 0], p[:, 1]) + .008, np.abs(p[:, 2] - mz + .17) - .07), 4)
+        if teeth:
+            s.add(np.maximum(teeth(p[:, 0], p[:, 1]) + .008, np.abs(p[:, 2] - mz + .17) - .07), 4)
         s.add(np.maximum(g - .02, np.abs(p[:, 2] - mz + .30) - .06), 5)
-        s.add(D.ellipsoid(p, (0, -my - .15, mz - .16), (.15, .055, .09)), 6)
+        s.add(D.ellipsoid(p, (0, lip_y, mz - .16), (lip_w, .055, .09)), 6)
         for e, z, l in zip(eyes, ez, lids):
             if c.blink:
                 s.add(D.polyline(p, l, .022), 7)
@@ -171,13 +173,14 @@ def clay(c):
 
 @style('vinyl', 'Vinyl Figure', 'Real 3D', 'Collectible designer toy: oversized head, glossy paint, tiny shoes.')
 def vinyl(c):
-    hd = Head(c.spec, round=.95, down=.62, up=.90, power=2.7, w=1.05, thick=.10, eps=.06, soft=3)
+    hd = Head(c.spec, pose=c, round=.95, down=.62, up=.90, power=2.7, w=1.05, thick=.10, eps=.06, soft=3)
     f, p_ = hd.f, hd.pal
     ch = hd.chin
     es = [f.at(sx * .47, .10) * [1, -1] for sx in (-1, 1)]
     my = f.at(0, .84)[1]
-    sm = D.Field2D([grin(0, my - .03, .21, .15, .2) * [1, -1]], -2, 2, 400)
-    tt = D.Field2D([grin(0, my - .03, .20, .055, .5) * [1, -1]], -2, 2, 400)
+    sm = D.Field2D([f.lips(0, my - .03, .21, .15, .2) * [1, -1]], -2, 2, 400)
+    tp = viseme(c.mouth, 0, my - .03, .21, .15)[1] if c.mouth else f.lips(0, my - .03, .20, .055, .5)
+    tt = D.Field2D([tp * [1, -1]], -2, 2, 400) if tp is not None else None
     brows = [D.Field2D([G.taper(f.brow(k, .17, 1.0, 1.25)[0], .05, .06, .08) * [1, -1]], -2, 2, 400) for k in 'LR']
     eyeF = [D.Field2D([G.ellipse(e[0], e[1], .105, .135) if not c.blink else G.taper(arc(e[0], -e[1], .12, -.06), .035) * [1, -1]], -2, 2, 400) for e in es]
     flaps = _flaps(f, neck=.20, drop=.10)
@@ -190,8 +193,9 @@ def vinyl(c):
             q = p * D.v3(sx, 1, 1)
             s.add(D.capsule(q, (.27, ch - .78, 0), (.29, ch - 1.22, 0), .215, .20), 2)
             s.add(D.smax(D.ellipsoid(q, (.30, ch - 1.42, .12), (.25, .20, .37)), ch - 1.52 - p[:, 1], .03), 3)
-            s.add(D.capsule(q, (.44, ch - .22, 0), (.74, ch - .66, .08), .15, .13), 1)
-            s.add(D.sphere(q, (.80, ch - .79, .10), .135), 0)
+            if c.hide != ('L' if sx < 0 else 'R'):
+                s.add(D.capsule(q, (.44, ch - .22, 0), (.74, ch - .66, .08), .15, .13), 1)
+                s.add(D.sphere(q, (.80, ch - .79, .10), .135), 0)
         body = D.smin(D.capsule(p, (0, ch - .20, 0), (0, ch - .62, 0), .42, .50), D.ellipsoid(p, (0, ch - .60, .02), (.54, .34, .42)), .1)
         body = D.smin(body, D.capsule(p, (-.4, ch - .22, 0), (.4, ch - .22, 0), .16), .1)
         s.add(D.smax(body, ch - .86 - p[:, 1], .05), 1)
@@ -216,7 +220,8 @@ def vinyl(c):
             a = np.exp(-(((x - q[0]) / .15) ** 2 + ((y + q[1]) / .10) ** 2)) * .75 * fr
             base = base * (1 - a[:, None]) + blush * a[:, None]
         base = put(base, sm(x, y), red)
-        base = put(base, np.maximum(tt(x, y), sm(x, y)), white)
+        if tt:
+            base = put(base, np.maximum(tt(x, y), sm(x, y)), white)
         for i in range(2):
             base = put(base, eyeF[i](x, y), dark)
             if not c.blink:
@@ -238,12 +243,17 @@ def vinyl(c):
 
 @style('amigurumi', 'Crochet Doll', 'Real 3D', 'Amigurumi: yarn stitches wrap the whole form, with safety-button eyes.')
 def amigurumi(c):
-    hd = Head(c.spec, round=1.0, down=.68, up=.88, power=2.1, w=1.05, thick=.12, eps=.07, soft=4)
+    hd = Head(c.spec, pose=c, round=1.0, down=.68, up=.88, power=2.1, w=1.05, thick=.12, eps=.07, soft=4)
     f, p_ = hd.f, hd.pal
     ch = hd.chin
     es = [f.at(sx * .44, .13) * [1, -1] for sx in (-1, 1)]
     my = f.at(0, .80)[1]
-    smile = hd.on(arc(0, my - .05, .20, .085, 13), .012)
+    smile = hd.on(arc(0, my - .01, .11, .02, 9) if c.mouth else arc(0, my - .05, .20, .085, 13), .012)
+    felt = []                                              # speaking: a felt mouth sewn over the stitches
+    if c.mouth and c.mouth != 'M':
+        for q, col in zip(viseme(c.mouth, 0, my - .07, .20, .15), (inside(f.pal, '#5e2830'), '#fff6ea', '#d9706c')):
+            if q is not None:
+                felt.append((D.Field2D([q * [1, -1]], -2, 2, 400), K.to_linear(K.hex2rgb(col)).astype(F)))
     brows = [hd.on(G.resample(f.brow(k, .20)[0], 9), .012) for k in 'LR']
     lids = [hd.on(arc(e[0], -e[1], .11, .05, 9), .015) for e in es]
     flaps = [_shrink(g, .66, ch) for g in _flaps(f, neck=.22, drop=.12)]
@@ -253,8 +263,9 @@ def amigurumi(c):
         s = D.Scene(p)
         for sx in (-1, 1):
             q = p * D.v3(sx, 1, 1)
-            s.add(D.capsule(q, (.46, ch - .24, .02), (.88, ch - .70, .16), .16, .15), 1)
-            s.add(D.sphere(q, (.94, ch - .80, .18), .165), 0)
+            if c.hide != ('L' if sx < 0 else 'R'):
+                s.add(D.capsule(q, (.46, ch - .24, .02), (.88, ch - .70, .16), .16, .15), 1)
+                s.add(D.sphere(q, (.94, ch - .80, .18), .165), 0)
             s.add(D.capsule(q, (.30, ch - .98, .25), (.42, ch - 1.06, .85), .21, .21), 2)
             s.add(D.ellipsoid(q, (.44, ch - .99, .98), (.22, .27, .16)), 6)
         body = D.smin(D.ellipsoid(p, (0, ch - .62, 0), (.60, .62, .50)), D.sphere(p, (0, ch - .12, 0), .34), .15)
@@ -269,7 +280,8 @@ def amigurumi(c):
                 s.add(D.polyline(p, l, .022), 4)
             else:
                 s.add(D.ellipsoid(p, (e[0], e[1], z), (.095, .095, .055)), 4)
-        s.add(D.polyline(p, smile, .021), 4)
+        if not felt:
+            s.add(D.polyline(p, smile, .021), 4)
         for b in brows:
             s.add(D.polyline(p, b, .03), 5)
         ny = f.at(0, .42) * [1, -1]
@@ -306,7 +318,11 @@ def amigurumi(c):
         for q in ck:
             w = np.exp(-(((p[:, 0] - q[0]) / .15) ** 2 + ((p[:, 1] - q[1]) / .11) ** 2)) * .8 * ((m == 0) & (p[:, 2] > 0))
             base = base * (1 - w[:, None]) + blush * w[:, None]
-        return base * shade[:, None], nn.astype(F)
+        base = base * shade[:, None]
+        for g_, col in felt:
+            a = np.clip(-g_(p[:, 0], p[:, 1]) / .008 + .5, 0, 1) * ((m == 0) & (p[:, 2] > .2))
+            base = base * (1 - a[:, None]) + col * a[:, None]
+        return base, nn.astype(F)
     w = dict(spec=.03, rough=.8, sss=.4)
     mats = [dict(color=p_.skin_l, **w), dict(color=K.tweak(p_.cloth, dL=.10, c=1.4), **w), dict(color=K.from_lch(.62, .07, 250), **w),
             dict(color=K.tweak(p_.cloth, dL=.24, c=1.4), **w), dict(color='#141014', spec=.9, rough=.14, reflect=.15), dict(color=p_.hair_l, **w),
@@ -317,7 +333,7 @@ def amigurumi(c):
 
 @style('peg-doll', 'Wooden Peg Doll', 'Real 3D', 'Turned beech, hand-painted hair and shirt, visible grain.')
 def peg_doll(c):
-    f = Fig(c.spec, cx=0, cy=0, s=1, round=1.0, down=.66, up=.70, power=2.0, top=-1.42, blink=c.blink)
+    f = Fig(c.spec, cx=0, cy=0, s=1, round=1.0, down=.66, up=.70, power=2.0, top=-1.42, pose=c)
     p_ = f.pal
     up = lambda q: np.asarray(q) * [1, -1]
     R_, cy = 1.06, -.03
@@ -325,7 +341,13 @@ def peg_doll(c):
     es = [f.at(sx * .40, .10) * [1, -1] for sx in (-1, 1)]
     ink = [D.Field2D([G.ellipse(e[0], e[1], .062, .078) if not c.blink else up(G.taper(arc(e[0], -e[1], .10, -.05), .035))], -2, 2, 400) for e in es]
     my = f.at(0, .80)[1]
-    ink.append(D.Field2D([up(G.taper(arc(0, my - .07, .24, .10), .03, .03, .045))], -2, 2, 400))
+    teeth = None
+    if c.mouth:
+        g, teeth, _ = viseme(c.mouth, 0, my - .09, .21, .17)
+        ink.append(D.Field2D([up(g)], -2, 2, 400))
+        teeth = D.Field2D([up(teeth)], -2, 2, 400) if teeth is not None else None
+    else:
+        ink.append(D.Field2D([up(G.taper(arc(0, my - .07, .24, .10), .03, .03, .045))], -2, 2, 400))
     brow = [D.Field2D([up(G.taper(f.brow(k, .10)[0], .035, .05, .065))], -2, 2, 400) for k in 'LR']
 
     def scene(p):
@@ -361,6 +383,8 @@ def peg_doll(c):
             base = base * (1 - w[:, None]) + bl * w[:, None]
         for k in ink:
             base = put(base, k(x, y), dk, fr)
+        if teeth:
+            base = put(base, teeth(x, y) + .012, L('#fff6e6'), fr)
         for k in brow:
             base = put(base, k(x, y), hairc, fr)
         if hair is not None:
@@ -383,7 +407,7 @@ def peg_doll(c):
 
 @style('foil-balloon', 'Foil Balloon', 'Real 3D', 'Every part is an inflated mylar balloon with studio reflections.')
 def foil_balloon(c):
-    f = Fig(c.spec, cx=0, cy=0, s=1, round=.85, down=.74, power=2.25, blink=c.blink)
+    f = Fig(c.spec, cx=0, cy=0, s=1, round=.85, down=.74, power=2.25, pose=c)
     p_ = f.pal
     up = lambda q: np.asarray(q) * [1, -1]
     fd = lambda q, s=.03: D.Field2D(q, -4, 4, 420, s)
@@ -396,7 +420,12 @@ def foil_balloon(c):
     flaps = [fd([up(b[k])], .02) for k in ('flapL', 'flapR') if k in b]
     es = [f.at(sx * .43, .06) * [1, -1] for sx in (-1, 1)]
     my = f.at(0, .84)[1]
-    mouth = fd([up(grin(0, my - .10, .36, .24, .2))], .015)
+    mouth = fd([up(f.lips(0, my - .10, .36, .24, .2))], .015)
+    teeth = None
+    if c.mouth:
+        teeth = viseme(c.mouth, 0, my - .10, .30, .24)[1]
+        teeth = fd([up(teeth)], .012) if teeth is not None else None
+        mouth = fd([up(f.lips(0, my - .10, .30, .24))], .012)
     brows = [np.c_[up(G.resample(f.brow(k, .12)[0], 7)), np.full(7, .74)] for k in 'LR']
     lids = [np.c_[up(arc(e[0], -e[1], .12, -.06, 7)), np.full(7, .80)] for e in es]
 
@@ -415,7 +444,12 @@ def foil_balloon(c):
             s.add(D.polyline(p, l, .032) if c.blink else D.ellipsoid(p, (e[0], e[1], .66), (.095, .125, .10)), 5)
         for q in brows:
             s.add(D.polyline(p, q, .042), 4)
-        s.add(D.inflate(mouth(x, y), z - .64, .12, 1.0), 6)
+        if c.mouth:
+            s.add(D.inflate(mouth(x, y), z - .64, .10, .9), 5)
+            if teeth:
+                s.add(D.inflate(teeth(x, y) + .012, z - .70, .08, .9), 6)
+        else:
+            s.add(D.inflate(mouth(x, y), z - .64, .12, 1.0), 6)
         n = f.at(0, .46)
         s.add(D.ellipsoid(p, (0, -n[1], .73), (.105, .09, .10)), 3)
         return s.d, s.m
@@ -435,7 +469,7 @@ def foil_balloon(c):
 @style('paper-cube', 'Papercraft Cube', 'Real 3D', 'Fold-up cube head in three-quarter view. Pixel-crisp, desk-toy charm.')
 def paper_cube(c):
     sp = c.spec
-    f = Fig(sp, cx=0, cy=.02, s=.93, round=.7, down=.62, up=.62, power=5, blink=c.blink)
+    f = Fig(sp, cx=0, cy=.02, s=.93, round=.7, down=.62, up=.62, power=5, pose=c)
     p_ = f.pal
     up = lambda q: np.asarray(q) * [1, -1]
     g8 = 8                                                 # printed pixels per face
@@ -456,7 +490,8 @@ def paper_cube(c):
         s.add(D.rbox(p, (0, 0, 0), (1, 1, 1), .02), 0)
         s.add(D.rbox(p, (0, -1.62, 0), (.66, .62, .42), .02), 1)
         for sx in (-1, 1):
-            s.add(D.rbox(p, (sx * .84, -1.58, 0), (.17, .56, .27), .02), 2)
+            if c.hide != ('L' if sx < 0 else 'R'):
+                s.add(D.rbox(p, (sx * .84, -1.58, 0), (.17, .56, .27), .02), 2)
         return s.d, s.m
     L = lambda h: K.to_linear(K.hex2rgb(h)).astype(F)
     skin, hc, hl, cl, cl2, dk, wh, ck, sd = map(L, (p_.skin, p_.hair, K.tweak(p_.hair, dL=.035), K.tweak(p_.cloth, dL=.05), p_.cloth_l, '#1d161b', '#ffffff', p_.blush, p_.skin_d))
@@ -487,7 +522,10 @@ def paper_cube(c):
         col = np.where(box(3, 5.6, r0 + 2, r0 + 2)[:, None], hc, col)
         col = np.where(box(5, 7, r0 - 5, r0 - 4)[:, None], ck, col)
         col = np.where(box(0, 1, r0 - 4, r0 - 4)[:, None], sd, col)
-        if sp.mouth['smile'] > .2:
+        if c.mouth:                                        # (half width, row, colour) in printed pixels
+            for hw, i0, q in dict(M=[(2, 6, dk)], S=[(3, 6, wh)], E=[(3, 6, dk)], A=[(3, 6, dk), (3, 7, dk)], O=[(2, 6, dk), (2, 7, dk)], U=[(1, 6, dk)])[c.mouth]:
+                col = np.where(box(0, hw, r0 - i0, r0 - i0)[:, None], q, col)
+        elif sp.mouth['smile'] > .2:
             col = np.where(box(0, 4, r0 - 6, r0 - 6)[:, None], wh, col)
             col = np.where(box(3, 4, r0 - 5, r0 - 5)[:, None], wh, col)
         else:

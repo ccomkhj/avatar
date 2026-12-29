@@ -2,8 +2,8 @@
 import numpy as np
 from . import style
 from .. import color as K, geom as G, raster as R
-from ..figure import (Fig, draw_bust, draw_ears, draw_grin, draw_brows, draw_almond_eyes, arc, grin, strands, shine)
-from ..svg import SVG, mask
+from ..figure import (Fig, draw_bust, draw_ears, draw_grin, draw_brows, arc, strands, shine, inside, viseme)
+from ..svg import SVG
 
 
 def leaf(x, y, r, ang, w=.42):
@@ -22,7 +22,7 @@ def leafy(c):
 
 @style('soft-flat', 'Soft Flat', 'Clean characters', 'Calm flat shapes, one light source. The safe everyday avatar.')
 def soft_flat(c):
-    f = Fig(c.spec, cy=462, s=178, round=.35, down=.93, blink=c.blink)
+    f = Fig(c.spec, cy=462, s=178, round=.35, down=.93, pose=c)
     p, s = f.pal, SVG()
     s.rect(0, 0, 1024, 1024, p.tint(.91, .055))
     s.circle(512, 500, 400, p.tint(.84, .09))
@@ -53,13 +53,13 @@ def soft_flat(c):
     x, y = f.at(.02, .6)
     s.line(G.bezier((x - 17, y - 4), (x, y + 14), (x + 19, y - 6)), p.skin_dd, 8)
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 22, w * .92, 52)
+    draw_grin(s, f, x, y - 22, w * .92, 52)
     return s
 
 
 @style('toy-gloss', 'Glossy Toy', 'Clean characters', 'Rounded 3D-emoji feel: soft gradients, big friendly eyes.')
 def toy_gloss(c):
-    f = Fig(c.spec, cy=520, s=205, round=.72, down=.80, power=2.3, blink=c.blink)
+    f = Fig(c.spec, cy=520, s=205, round=.72, down=.80, power=2.3, pose=c)
     p, s = f.pal, SVG()
     s.rect(0, 0, 1024, 1024, s.linear([K.from_lch(.93, .04, 255), K.from_lch(.80, .085, 275)]))
     bl, bl2 = s.blur(26), s.blur(9)
@@ -111,14 +111,14 @@ def toy_gloss(c):
     s.ell(x, y, 40, 28, s.radial([(0, p.skin_l), (1, p.skin, 0)], x, y - 6, 40))
     s.path(G.taper(G.bezier((x - 26, y + 16), (x, y + 34), (x + 26, y + 16)), 3, 3, 10), p.skin_dd, opacity=.75)
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 14, w * .98, 62, .3)
+    draw_grin(s, f, x, y - 14, w * .98, 62, .3)
     s.line(G.bezier((x - 34, y + 64), (x, y + 74), (x + 34, y + 64)), p.skin_dd, 7, opacity=.5)
     return s
 
 
-@style('faceless', 'Quiet Silhouette', 'Clean characters', 'No facial features at all: hair, ears and collar do the talking.')
+@style('faceless', 'Quiet Silhouette', 'Clean characters', 'Barely-there features, tone on tone: hair, ears and collar do the talking.')
 def faceless(c):
-    f = Fig(c.spec, cy=455, s=182, round=.25)
+    f = Fig(c.spec, cy=455, s=182, round=.25, pose=c)
     p, s = f.pal, SVG()
     s.rect(0, 0, 1024, 1024, K.from_lch(.93, .022, 80))
     s.path(G.ellipse(512, 1024, 430, 830, a0=180, a1=360, n=80), p.tint(.80, .085))
@@ -131,12 +131,21 @@ def faceless(c):
             s.path(h + [16, 26], p.skin_d, opacity=.75)
     for h in f.hair(.06):
         s.path(h, p.hair)
+    tone = K.mix(p.skin, p.skin_dd, .55)
+    for k in 'LR':
+        x, y, *_ = f.eye(k)
+        s.line(arc(x, y, 25, -9), tone, 9) if c.blink else s.ell(x, y, 15, 17, tone)
+    x, y, w = f.mouth()
+    if c.mouth:
+        draw_grin(s, f, x, y - 24, w * .75, 44, dark=p.skin_dd, tongue=tone, teeth=p.skin_l)
+    else:
+        s.line(arc(x, y - 22, w * .55, 15), tone, 9)
     return s
 
 
 @style('storybook', 'Nordic Storybook', 'Clean characters', 'Dot eyes, rosy cheeks and printed grain, like a picture-book page.')
 def storybook(c):
-    f = Fig(c.spec, cy=500, s=165, round=.9, down=.80, power=2.15, w=1.08, blink=c.blink)
+    f = Fig(c.spec, cy=500, s=165, round=.9, down=.80, power=2.15, w=1.08, pose=c)
     p, s = f.pal, SVG()
     bg = K.from_lch(.93, .03, 82)
     s.rect(0, 0, 1024, 1024, bg)
@@ -173,7 +182,10 @@ def storybook(c):
     x, y = f.at(0, .46)
     s.path(G.taper(G.bezier((x - 4, y - 20), (x + 22, y + 10), (x - 6, y + 12)), 6, 6), p.skin_dd)
     x, y, w = f.mouth()
-    s.line(arc(x, y - 30, w * .62, 24), K.tweak(p.lips, dL=-.12), 9)
+    if c.mouth:
+        draw_grin(s, f, x, y - 28, w * .68, 42, dark=inside(p, '#6d2f35'), line=K.tweak(p.lips, dL=-.12), lw=5)
+    else:
+        s.line(arc(x, y - 30, w * .62, 24), K.tweak(p.lips, dL=-.12), 9)
     im = R.flat(s.png())
     n = R.noise(1024, 1.6, 1) * .75 + R.noise(1024, 90, 2) * .12
     speck = R.clamp(R.noise(1024, 2.2, 9) - 1.9)[..., None]
@@ -182,7 +194,7 @@ def storybook(c):
 
 @style('ink-doodle', 'Ink Doodle', 'Clean characters', 'Loose black pen on white with one spot colour. Great in documents.')
 def ink_doodle(c):
-    f = Fig(c.spec, cy=440, s=180, round=.3, down=.95, blink=c.blink)
+    f = Fig(c.spec, cy=440, s=180, round=.3, down=.95, pose=c)
     p, s = f.pal, SVG()
     ink, w = '#1b1a1e', 13
     s.rect(0, 0, 1024, 1024, '#ffffff')
@@ -218,7 +230,7 @@ def ink_doodle(c):
     x, y = f.at(.0, .3)
     s.line(G.wobble(G.bezier((x + 4, y - 18), (x - 34, y + 66), (x + 16, y + 58)), 1, 4, 1, False), ink, 10)
     x, y, w0 = f.mouth()
-    draw_grin(s, x, y - 24, w0 * .95, 52, .22, dark=ink, tongue=None, tooth_h=.62, line=ink, lw=11)
+    draw_grin(s, f, x, y - 24, w0 * .95, 52, .22, dark=ink, tongue=None, tooth_h=.62, line=ink, lw=11)
     for sx in (-1, 1):
         q = f.at(sx * .6, .95)
         s.line(G.bezier((q[0], q[1] - 40), (q[0] + sx * 13, q[1] - 24), (q[0] + sx * 6, q[1] - 4)), ink, 8)
@@ -280,7 +292,17 @@ def bauhaus(c):
             s.path(G.ellipse(x, eye + 34, 32, 32, a0=180, a1=360), p.hair) if k == 'L' else s.circle(x, eye + 14, 26, p.hair)
     s.path(G.P((512, eye + 10), (512, 588), (474, 588)), red)
     mw = 44 + sp.mouth['w'] * 58
-    if sp.mouth['smile'] > .2:
+    if c.mouth:                                            # speaking: bars, half discs and circles
+        a, b = dict(M=(50, 0), S=(60, 24), E=(52, 44), A=(58, 78), O=(36, 72), U=(22, 44))[c.mouth]
+        if c.mouth == 'M':
+            s.rect(512 - a, 646, 2 * a, 16, p.hair)
+        elif c.mouth in 'OU':
+            s.path(G.ellipse(512, 632 + b / 2, a, b / 2), p.hair)
+            s.path(G.ellipse(512, 632 + b / 2, a, b / 2, a0=-90, a1=90), red)
+        else:
+            s.path(G.ellipse(512, 632, a, b, a0=0, a1=180), '#fffaf0' if c.mouth == 'S' else p.hair)
+            s.path(np.vstack([[512, 632], G.ellipse(512, 632, a, b, a0=0, a1=90)]), red)
+    elif sp.mouth['smile'] > .2:
         s.path(G.ellipse(512, 628, mw, mw * .8, a0=0, a1=180), '#fffaf0')
         s.path(np.vstack([[512, 628], G.ellipse(512, 628, mw, mw * .8, a0=0, a1=90)]), red)
     else:
@@ -290,7 +312,7 @@ def bauhaus(c):
 
 @style('paper-cut', 'Layered Paper', 'Clean characters', 'Stacked card with real drop shadows and a leafy frame.')
 def paper_cut(c):
-    f = Fig(c.spec, cy=505, s=152, round=.4, down=.9, blink=c.blink)
+    f = Fig(c.spec, cy=505, s=152, round=.4, down=.9, pose=c)
     p, s = f.pal, SVG()
     sh = lambda d=8, b=9, o=.33: s.shadow(0, d, b, '#1a1206', o)
     s.rect(0, 0, 1024, 1024, p.tint(.95, .035))
@@ -335,7 +357,14 @@ def paper_cut(c):
     x, y = f.at(0, .42)
     s.path(G.P((x + 2, y - 42), (x + 20, y + 24), (x - 18, y + 24)), p.skin_d, filter=sh(3, 3, .3), stroke=p.skin_d, stroke_width=8, stroke_linejoin='round')
     x, y, w = f.mouth()
-    s.path(grin(x, y - 18, w * .95, 44), '#fffdf6', filter=sh(-2, 2, .4))
+    if c.mouth:
+        g, teeth, tongue = viseme(c.mouth, x, y - 18, w * .95, 44)
+        s.path(g, inside(p, '#5e2830'), filter=sh(-2, 2, .4))
+        for q, col in ((tongue, '#d9706c'), (teeth, '#fffdf6')):
+            if q is not None:
+                s.path(q, col, filter=sh(1, 1.5, .3))
+    else:
+        s.path(f.lips(x, y - 18, w * .95, 44), '#fffdf6', filter=sh(-2, 2, .4))
     tones = [p.tint(.74, .12), p.tint(.64, .115), p.tint(.55, .1, 10), p.tint(.82, .11)]
     r = np.random.default_rng(3)
     for i, a in enumerate(np.linspace(18, 162, 15)):
@@ -346,7 +375,7 @@ def paper_cut(c):
 
 @style('chibi', 'Chibi Sticker', 'Clean characters', 'Big head, tiny body, die-cut border. Holds something from your photo.')
 def chibi(c):
-    f = Fig(c.spec, cy=412, s=205, round=.95, down=.66, up=.93, power=2.35, w=1.02, blink=c.blink)
+    f = Fig(c.spec, cy=412, s=205, round=.95, down=.66, up=.93, power=2.35, w=1.02, pose=c)
     p, s = f.pal, SVG()
     ln, lw = K.tweak(p.hair, L=.24, c=1.2), 9
     o = dict(stroke=ln, stroke_width=lw, stroke_linejoin='round', stroke_linecap='round')
@@ -355,18 +384,22 @@ def chibi(c):
     s.path(G.spline(G.P((452, cy + 120), (446, cy + 225), (505, cy + 228), (512, cy + 170), (519, cy + 228), (578, cy + 225), (572, cy + 120)), 6, True), K.tweak(p.cloth, dL=.13, C=.05, H=255), **o)
     for sx in (-1, 1):
         s.path(G.ellipse(512 + sx * 40, cy + 232, 44, 22, a0=180, a1=360), '#fffdf7', **o)
-    s.line(G.bezier((434, cy + 50), (384, cy + 90), (398, cy + 140)), ln, 58)
-    s.line(G.bezier((434, cy + 50), (384, cy + 90), (398, cy + 140)), p.cloth, 41)
-    s.circle(398, cy + 150, 21, p.skin, **o)
+    if c.hide != 'L':
+        s.line(G.bezier((434, cy + 50), (384, cy + 90), (398, cy + 140)), ln, 58)
+        s.line(G.bezier((434, cy + 50), (384, cy + 90), (398, cy + 140)), p.cloth, 41)
+        s.circle(398, cy + 150, 21, p.skin, **o)
     s.path(np.vstack([G.bezier((440, cy - 30), (414, cy + 60), (432, cy + 160)), G.bezier((592, cy + 160), (610, cy + 60), (584, cy - 30))]), p.cloth, **o)
     s.path(G.P((474, cy - 10), (550, cy - 10), (512, cy + 62)), p.skin_d)
     for sx in (-1, 1):
         s.path(np.array([(512 + sx * 32, cy - 10), (512 + sx * 8, cy + 54), (512 + sx * 56, cy + 66), (512 + sx * 82, cy)]), p.cloth_l, **o)
     # raised hand with prop
-    s.line(G.bezier((590, cy + 44), (690, cy + 96), (742, cy + 20)), ln, 58)
-    s.line(G.bezier((590, cy + 44), (690, cy + 96), (742, cy + 20)), p.cloth, 41)
     hx, hy = 762, cy - 18
-    if leafy(p.acc):
+    if c.hide != 'R':
+        s.line(G.bezier((590, cy + 44), (690, cy + 96), (742, cy + 20)), ln, 58)
+        s.line(G.bezier((590, cy + 44), (690, cy + 96), (742, cy + 20)), p.cloth, 41)
+    if c.hide == 'R':
+        pass
+    elif leafy(p.acc):
         for a, r, t in ((-120, 104, .66), (-28, 100, .8), (-75, 128, .74)):
             lf = G.wobble(leaf(hx, hy + 6, r, a, .5), 3, 1.6, int(r))
             s.path(lf, p.tint(t, .16), **o)
@@ -375,7 +408,8 @@ def chibi(c):
     else:
         t = np.linspace(0, 2 * np.pi, 60)
         s.path(np.c_[hx + 10 + 3.6 * 16 * np.sin(t) ** 3, hy - 60 - 3.6 * (13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t))], p.acc, **o)
-    s.circle(hx - 8, hy + 14, 24, p.skin, **o)
+    if c.hide != 'R':
+        s.circle(hx - 8, hy + 14, 24, p.skin, **o)
     # head
     for k in 'LR':
         e = f.ear(k, 1.0)
@@ -410,7 +444,7 @@ def chibi(c):
             s.path(G.taper(G.bezier((x - sx * 30, y - 42), (x + sx * 8, y - 64), (x + sx * 50, y - 28)), 5, 4, 15), ln)
         s.ell(x + sx * 34, y + 76, 33, 18, p.blush, opacity=.8)
     x, y = 512, f.at(0, .88)[1]
-    draw_grin(s, x, y, 44, 38, .15, tooth_h=.4, line=ln, lw=8)
+    draw_grin(s, f, x, y, 44, 38, .15, tooth_h=.4, line=ln, lw=8)
     # die-cut border
     im = s.png()
     from scipy.ndimage import distance_transform_edt as edt
@@ -430,7 +464,7 @@ def chibi(c):
 
 @style('app-icon', 'Icon Buddy', 'Clean characters', 'Your face is the tile. Extreme close-up, unmistakable at 24 px.')
 def app_icon(c):
-    f = Fig(c.spec, cy=560, s=372, round=.6, w=1.0, up=.86, down=.8, power=3.2, blink=c.blink)
+    f = Fig(c.spec, cy=560, s=372, round=.6, w=1.0, up=.86, down=.8, power=3.2, pose=c)
     p, s = f.pal, SVG()
     s.rect(0, 0, 1024, 1024, s.linear([p.skin_l, p.skin]))
     for sx in (-1, 1):
@@ -457,13 +491,13 @@ def app_icon(c):
             s.ell(x, y, 36, 47, p.ink)
             s.circle(x + 12, y - 17, 13, '#fff')
     x, y, w = f.mouth()
-    draw_grin(s, 512, y - 40, w * .9, 100, .2)
+    draw_grin(s, f, 512, y - 40, w * .9, 100, .2)
     return s
 
 
 @style('walker', 'Little Walker', 'Clean characters', 'Full-body editorial character out for a stroll.')
 def walker(c):
-    f = Fig(c.spec, cx=536, cy=236, s=74, round=.45, down=.9, blink=c.blink)
+    f = Fig(c.spec, cx=536, cy=236, s=74, round=.45, down=.9, pose=c)
     p, s = f.pal, SVG()
     s.rect(0, 0, 1024, 1024, K.from_lch(.945, .025, 75))
     s.circle(512, 470, 350, K.from_lch(.88, .075, 82))
@@ -475,8 +509,9 @@ def walker(c):
     # back leg, back arm
     limb([(500, 610), (455, 730), (372, 872)], (96, 58, 74), K.tweak(trou, dL=-.09))
     s.path(G.spline(G.P((352, 850), (400, 880), (362, 918), (318, 908), (330, 876)), 8, True), K.tweak(shoe, dL=-.1))
-    limb([(596, 408), (664, 488), (706, 572)], (62, 46, 54), p.cloth_d)
-    s.circle(712, 586, 25, p.skin_d)
+    if c.hide != 'R':
+        limb([(596, 408), (664, 488), (706, 572)], (62, 46, 54), p.cloth_d)
+        s.circle(712, 586, 25, p.skin_d)
     # front leg
     limb([(556, 610), (628, 730), (628, 890)], (106, 60, 80), trou)
     s.path(np.vstack([G.bezier((594, 884), (596, 860), (660, 870)), G.bezier((660, 870), (690, 900), (738, 908)), G.P((740, 930), (594, 930))]), shoe)
@@ -487,12 +522,13 @@ def walker(c):
         s.path(G.P((505, 362), (538, 428), (490, 436), (474, 378)), p.cloth_l)
         s.path(G.P((571, 362), (541, 428), (590, 436), (604, 378)), p.cloth_l)
     # front arm carrying a plant
-    s.path(G.P((430, 556), (518, 556), (506, 640), (442, 640)), '#e08a5b', stroke='#e08a5b', stroke_width=10, stroke_linejoin='round')
-    for a, r, t in ((-150, 90, .62), (-30, 92, .7), (-118, 122, .72), (-62, 118, .64), (-90, 136, .8)):
-        s.path(leaf(474, 562, r, a, .36), p.tint(t, .14))
-    s.rect(426, 548, 96, 22, '#c9713f', 8)
-    limb([(462, 412), (398, 510), (430, 606)], (66, 46, 56), p.cloth_l)
-    s.circle(444, 606, 26, p.skin)
+    if c.hide != 'L':
+        s.path(G.P((430, 556), (518, 556), (506, 640), (442, 640)), '#e08a5b', stroke='#e08a5b', stroke_width=10, stroke_linejoin='round')
+        for a, r, t in ((-150, 90, .62), (-30, 92, .7), (-118, 122, .72), (-62, 118, .64), (-90, 136, .8)):
+            s.path(leaf(474, 562, r, a, .36), p.tint(t, .14))
+        s.rect(426, 548, 96, 22, '#c9713f', 8)
+        limb([(462, 412), (398, 510), (430, 606)], (66, 46, 56), p.cloth_l)
+        s.circle(444, 606, 26, p.skin)
     # head
     draw_ears(s, f, inner=p.skin_d)
     s.path(f.face(), p.skin)
@@ -507,5 +543,5 @@ def walker(c):
     x, y = f.at(0, .55)
     s.line(G.bezier((x - 7, y), (x, y + 6), (x + 8, y - 1)), p.skin_dd, 4)
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 8, w * .85, 21, .2, tongue=None, tooth_h=.7)
+    draw_grin(s, f, x, y - 8, w * .85, 21, .2, tongue=None, tooth_h=.7)
     return s

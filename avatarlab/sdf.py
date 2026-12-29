@@ -108,10 +108,10 @@ def inflate(d2, z, R, kz=1.0):
 
 
 def render(scene, mats, size=512, eye=(0, .1, 7.5), look=(0, 0, 0), fov=26., bg=('#ffffff', '#dddddd'), key=(-.55, .8, .75),
-           floor=None, tex=None, sky='#dfe9ff', ambient=.42, shadow=.75, exposure=1.0, threads=None):
+           floor=None, tex=None, sky='#dfe9ff', ambient=.42, shadow=.75, exposure=1.0, threads=None, alpha=False):
     """mats: list of dicts {color, spec, rough, sss, reflect}. Returns float sRGB."""
     from concurrent.futures import ThreadPoolExecutor
-    from scipy.ndimage import minimum_filter, zoom
+    from scipy.ndimage import minimum_filter
     from . import color as K
     threads = threads or THREADS
 
@@ -176,10 +176,13 @@ def render(scene, mats, size=512, eye=(0, .1, 7.5), look=(0, 0, 0), fov=26., bg=
     rd_all = rays(size)
     row = np.repeat(np.arange(size, dtype=F) / size, size)
 
+    cov = np.zeros(size * size, F)
+
     def work(ix):
         rd = rd_all[ix]
         dist, mat, hit = march(rd, start[ix], 200, .0022)   # few rays need more than 40
-        col = (top + (bot - top) * row[ix, None]).astype(F)
+        col = (top + (bot - top) * row[ix, None]).astype(F) * (not alpha)
+        cov[ix] = hit
         if floor is not None:
             tf = (floor - eye[1]) / np.where(np.abs(rd[:, 1]) < 1e-5, 1e-5, rd[:, 1])
             fl = np.flatnonzero((tf > 0) & (tf < 60) & (~hit | (tf < dist)))
@@ -238,7 +241,9 @@ def render(scene, mats, size=512, eye=(0, .1, 7.5), look=(0, 0, 0), fov=26., bg=
 
     out = np.zeros((size * size, 3), F)
     order = np.arange(size * size).reshape(size, size)
-    out_ = run([order[y:y + 128, x:x + 128].ravel() for y in range(0, size, 128) for x in range(0, size, 128)])
+    wx0, wy0, wx1, wy1 = [int(v * size) for v in WINDOW or (0, 0, 1, 1)]
+    order = order[wy0:wy1, wx0:wx1]
+    out_ = run([order[y:y + 128, x:x + 128].ravel() for y in range(0, order.shape[0], 128) for x in range(0, order.shape[1], 128)])
     for ix, col in out_:
         out[ix] = col
     # antialias only where neighbouring pixels differ
@@ -247,7 +252,12 @@ def render(scene, mats, size=512, eye=(0, .1, 7.5), look=(0, 0, 0), fov=26., bg=
     for ax in (0, 1):
         dd = np.abs(np.diff(im, axis=ax)).max(-1)
         g += np.pad(dd, [(1, 0), (0, 0)] if ax == 0 else [(0, 0), (1, 0)]) + np.pad(dd, [(0, 1), (0, 0)] if ax == 0 else [(0, 0), (0, 1)])
+    if alpha:
+        cv = cov.reshape(size, size)
+        g += np.pad(np.abs(np.diff(cv, axis=0)), [(1, 0), (0, 0)]) + np.pad(np.abs(np.diff(cv, axis=0)), [(0, 1), (0, 0)])
+        g += np.pad(np.abs(np.diff(cv, axis=1)), [(0, 0), (1, 0)]) + np.pad(np.abs(np.diff(cv, axis=1)), [(0, 0), (0, 1)])
     edge = np.flatnonzero(g.ravel() > .10)
+    seen = cov.copy()
     base_rd = rd_all
     acc = out[edge].copy()
     for jx, jy in ((.25, .35), (-.35, .25), (-.25, -.35)):
@@ -259,13 +269,19 @@ def render(scene, mats, size=512, eye=(0, .1, 7.5), look=(0, 0, 0), fov=26., bg=
         for ix, col in run([edge[i:i + 16384] for i in range(0, len(edge), 16384)]):
             got[ix] = col
         acc += np.minimum(got[edge], 1.2)
+        seen[edge] += cov[edge]
     out[edge] = acc / 4
+    seen[edge] /= 4
+    if alpha:                                            # colour of the covered part only
+        out /= np.maximum(seen, 1e-3)[:, None]
     out *= exposure
     out = np.where(out > .8, .8 + .2 * np.tanh((out - .8) / .2 * .8), out)
-    return K.to_srgb(np.clip(out, 0, 1)).reshape(size, size, 3).astype(F)
+    im = K.to_srgb(np.clip(out, 0, 1)).reshape(size, size, 3).astype(F)
+    return np.dstack([im, seen.reshape(size, size)]).astype(F) if alpha else im
 
 
 DRAFT = False          # quarter-size previews
+WINDOW = None          # (x0, y0, x1, y1) in 0..1: trace only this part, the rest stays black
 THREADS = 4            # tiles rendered at once; the CLI sets 1 because it runs one process per style
 
 

@@ -3,13 +3,19 @@ import cv2
 import numpy as np
 from . import style
 from .. import color as K, geom as G, raster as R
-from ..figure import Fig, draw_bust, draw_ears, draw_grin, draw_brows, arc, grin, strands
+from ..figure import Fig, draw_grin, draw_brows, arc, inside, strands, viseme
 from ..svg import SVG, mask
+
+
+MOUTH = ('mouth', 'tongue', 'teeth')
 
 
 def parts(f, eps=.05, sharp=100, soft=0, bust=None, ears=1.0, brow=1.2, eye=(15, 19), mouth=(.92, 50), lift=0.0, grow=.0):
     """Ordered (name, geometry, colour) list: the figure as clean flat pieces."""
     p = f.pal
+    if f.arm:
+        from ..arms import arm_parts
+        return arm_parts(p)
     b = f.bust(**(bust or {}))
     out = [('neck', G.poly(b['neck']).union(G.poly(b['chest'])), p.skin_d), ('torso', G.poly(b['torso']).difference(G.poly(b['chest'])), p.cloth)]
     for k in ('flapL', 'flapR'):
@@ -23,8 +29,11 @@ def parts(f, eps=.05, sharp=100, soft=0, bust=None, ears=1.0, brow=1.2, eye=(15,
     for sx in (-1, 1):
         out.append(('cheek', G.poly(G.ellipse(*f.at(sx * .60, .55), .19 * f.s, .15 * f.s)), p.blush))
     x, y, w = f.mouth()
-    g = grin(x, y - .11 * f.s, w * mouth[0], mouth[1], .22)
-    out.append(('mouth', G.poly(g), '#fffdf6'))
+    if f.talk:
+        g, teeth, tongue = viseme(f.talk, x, y - .11 * f.s, w * mouth[0], mouth[1])
+        out += [(k, G.poly(q), col) for k, q, col in (('mouth', g, inside(p, '#5e2830')), ('tongue', tongue, '#d9706c'), ('teeth', teeth, '#fffdf6')) if q is not None]
+    else:
+        out.append(('mouth', G.poly(f.lips(x, y - .11 * f.s, w * mouth[0], mouth[1], .22)), '#fffdf6'))
     x, y = f.at(0, .55)
     out.append(('nose', G.poly(G.taper(G.bezier((x - .09 * f.s, y), (x, y + .10 * f.s), (x + .09 * f.s, y)), .045 * f.s, .045 * f.s, .07 * f.s)), p.skin_dd))
     for h in f.hair(eps, sharp, grow, soft):
@@ -39,7 +48,7 @@ def parts(f, eps=.05, sharp=100, soft=0, bust=None, ears=1.0, brow=1.2, eye=(15,
 
 def visible(ps, over=()):
     """Remove everything hidden under later pieces: transparent media need that."""
-    small = {'cheek', 'eye', 'brow', 'nose', 'mouth', *over}
+    small = {'cheek', 'eye', 'brow', 'nose', *MOUTH, *over}
     out, top = [], None
     for k, g, col in reversed(ps):
         out.append((k, g if top is None or k in small else g.difference(top), col))
@@ -54,7 +63,7 @@ def disc(s, r, fill, **kw):
 
 @style('embroidery', 'Embroidered Patch', 'Craft', 'Thousands of satin stitches on twill, with a merrowed edge.')
 def embroidery(c):
-    f = Fig(c.spec, cy=490, s=158, round=.45, down=.9, blink=c.blink)
+    f = Fig(c.spec, cy=490, s=158, round=.45, down=.9, pose=c)
     p = f.pal
     n = 1024
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
@@ -64,8 +73,11 @@ def embroidery(c):
     circ = mask(G.ellipse(512, 512, 432, n=160))
     im = R.over(im, '#2a2016', R.shadow(circ, 0, 12, 14) * .45)
     ps = [(k, mask(g), col) for k, g, col in parts(f, eye=(17, 21), brow=1.4)]
-    ps = [('ground', mask(G.ellipse(512, 512, 412, n=160)), p.tint(.86, .085))] + ps
-    ang = dict(ground=0, neck=90, torso=62, flapL=35, flapR=-35, face=78, cheek=20, mouth=90, nose=90, brow=70, eye=0, earL=20, earR=-20)
+    if f.arm:
+        circ = circ * 0 + 1
+    else:
+        ps = [('ground', mask(G.ellipse(512, 512, 412, n=160)), p.tint(.86, .085))] + ps
+    ang = dict(ground=0, neck=90, torso=62, flapL=35, flapR=-35, face=78, cheek=20, mouth=90, teeth=90, tongue=0, nose=90, brow=70, eye=0, earL=20, earR=-20)
     # hair stitches follow the combing direction away from the crown
     px, top = f.map([c.spec.hair_part])[0][0], f.at(0, -1.75)[1]
     rng = np.random.default_rng(1)
@@ -76,13 +88,14 @@ def embroidery(c):
         v = -x * np.sin(a) + y * np.cos(a)                 # across
         if k == 'hair':
             v, u = a * 205, np.hypot(x - px, y - top)
-        w = 5.2 if k in ('brow', 'eye', 'nose', 'mouth') else 6.0
+        fine = k in ('brow', 'eye', 'nose', *MOUTH)
+        w = 5.2 if fine else 6.0
         i = np.floor(v / w)
         off = (np.sin(i * 12.9898) * 43758.5453) % 1
         L = 46.0
         t = (u / L + off) % 1
         across = np.cos((v / w - i - .5) * np.pi)          # round thread section
-        ends = 1 if k in ('brow', 'eye', 'nose', 'mouth', 'cheek') else R.clamp(np.minimum(t, 1 - t) * L / 3.2)
+        ends = 1 if fine or k == 'cheek' else R.clamp(np.minimum(t, 1 - t) * L / 3.2)
         h = across * ((.78 + .22 * ends) if k in ('face', 'neck', 'earL', 'earR') else (.45 + .55 * ends))
         tint = 1 + ((off * 7.13) % 1 - .5) * .10
         sheen = np.clip(np.sin(t * np.pi), 0, 1) ** 2 * across ** 3
@@ -92,6 +105,8 @@ def embroidery(c):
         im = R.over(im, '#1a120c', R.shadow(m, 1, 4, 4) * .42 * circ)
         jag = R.clamp((R.blur(m, .8) + (rng.random() * 0 + (off - .5) * .5)) * 2.4 - .7) * (m > .02)
         im = R.over(im, layer, jag)
+    if f.arm:
+        return R.clamp(im)
     r, th = np.hypot(x - 512, y - 512), np.arctan2(y - 512, x - 512)
     v = (th * 432 / 7.5 + (r - 420) * .05)
     rope = np.cos((v - np.floor(v) - .5) * np.pi) * np.sqrt(np.clip(1 - ((r - 420) / 19) ** 2, 0, 1))
@@ -102,7 +117,7 @@ def embroidery(c):
 
 @style('felt', 'Felt Applique', 'Craft', 'Wool felt cut-outs, blanket-stitched by hand.')
 def felt(c):
-    f = Fig(c.spec, cy=505, s=172, round=.85, down=.78, up=.95, power=2.15, w=1.04, blink=c.blink)
+    f = Fig(c.spec, cy=505, s=172, round=.85, down=.78, up=.95, power=2.15, w=1.04, pose=c)
     p = f.pal
     n = 1024
     fuzz = R.noise(n, 2.2, 1) * .5 + R.noise(n, 7, 2, 3) * .5
@@ -120,7 +135,7 @@ def felt(c):
     im = wool(K.from_lch(.80, .085, 350))
     b = dict(drop=.20, width=1.35, slope=.36, neck=.36)
     ps = parts(f, .07, 95, 3, bust=b, ears=1.1, eye=(17, 20), brow=1.25, grow=.02)
-    order = [q for q in ps if q[0] not in ('eye', 'nose', 'brow', 'mouth')]
+    order = [q for q in ps if q[0] not in ('eye', 'nose', 'brow', *MOUTH) or f.arm]
     stitch = SVG()
 
     def lay(im, g, col, lift=1.0):
@@ -134,6 +149,8 @@ def felt(c):
         return R.over(im, R.clamp(body), m)
     patch = G.poly(G.ellipse(512, 512, 432, power=2.6, n=120))
     im = lay(im, patch, p.tint(.90, .07))
+    if f.arm:
+        patch = G.poly(G.ellipse(512, 512, 900))
 
     def blanket(g, col, step=27, inset=11):
         for q in G.rings(g):
@@ -145,7 +162,8 @@ def felt(c):
                 nn = -nn
             for a, d in zip(pt, nn):
                 stitch.line(G.P(a - d * 1.5, a + d * inset), col, 4.2)
-    blanket(patch, K.from_lch(.62, .13, 350), 34, 19)
+    if not f.arm:
+        blanket(patch, K.from_lch(.62, .13, 350), 34, 19)
     for k, g, col in order:
         g = g.intersection(patch.buffer(-26)) if k in ('torso', 'neck') else g
         im = lay(im, g, col if k != 'cheek' else K.mix(p.blush, p.skin, .15), .5 if k == 'cheek' else 1)
@@ -156,9 +174,14 @@ def felt(c):
     st = stitch.png()
     im = R.over(im, '#20121a', R.shadow(st[..., 3], 1, 2, 1.6) * .5)
     im = R.over(im, st[..., :3], st[..., 3])
+    if f.arm:
+        return R.clamp(im)
     t = SVG()                                              # floss features + shiny buttons
     x, y, w = f.mouth()
-    t.line(arc(x, y - 32, w * .66, 27), K.tweak(p.lips, dL=-.16, c=1.1), 11, stroke_dasharray='20 5', stroke_linecap='butt')
+    if c.mouth:
+        draw_grin(t, f, x, y - 30, w * .60, 40, dark=inside(p, '#5e2830'), teeth='#fff6ea', line=K.tweak(p.lips, dL=-.16, c=1.1), lw=7)
+    else:
+        t.line(arc(x, y - 32, w * .66, 27), K.tweak(p.lips, dL=-.16, c=1.1), 11, stroke_dasharray='20 5', stroke_linecap='butt')
     x, y = f.at(0, .50)
     t.ell(x, y, 17, 12, K.tweak(p.skin_dd, dL=.05))
     for k in 'LR':
@@ -178,8 +201,8 @@ def felt(c):
 @style('stained-glass', 'Stained Glass', 'Craft', 'Leaded panes with light pouring through a radiating window.')
 def stained_glass(c):
     from shapely.geometry import LineString, Polygon
-    from shapely.ops import split, unary_union
-    f = Fig(c.spec, cy=492, s=172, round=.4, down=.92, blink=c.blink)
+    from shapely.ops import split
+    f = Fig(c.spec, cy=492, s=172, round=.4, down=.92, pose=c)
     p = f.pal
     win = G.poly(np.vstack([G.ellipse(512, 470, 440, 440, a0=180, a1=360, n=90), [[952, 994], [72, 994]]]))
     panes = []
@@ -199,7 +222,7 @@ def stained_glass(c):
             if q.area > 60:
                 panes.append((q, cols[int(r.integers(len(cols)))]))
     pieces = {}
-    ps = [q for q in parts(f, .055, 100, ears=1.0) if q[0] not in ('cheek', 'eye', 'brow', 'nose', 'mouth')]
+    ps = [q for q in parts(f, .055, 100, ears=1.0) if q[0] not in ('cheek', 'eye', 'brow', 'nose', *MOUTH)]
     top = Polygon()
     res = []
     for k, g, col in reversed(ps):                         # visible part of every piece
@@ -217,7 +240,7 @@ def stained_glass(c):
         for q in getattr(g, 'geoms', [g]):
             if q.geom_type != 'Polygon':
                 continue
-            if k == 'face':
+            if k == 'face' and not f.arm:
                 a, b_ = f.at(-1.4, .42), f.at(1.4, .42)
                 nose = [f.at(0, -.7), f.at(-.03, .1), f.at(-.17, .60)]
                 cut(q, [G.bezier(f.at(-1.4, .30), f.at(-.7, .62), f.at(-.17, .60)), G.bezier(f.at(1.4, .30), f.at(.7, .62), f.at(.17, .60)),
@@ -242,9 +265,17 @@ def stained_glass(c):
     im = im * (1 + .09 * swirl + .03 * R.noise(1024, 9, 4))[..., None]
     im = im * (.80 + .62 * np.exp(-(((xx - 420) / 420) ** 2 + ((yy - 330) / 460) ** 2)))[..., None]
     o = SVG()                                              # painted details fired onto the glass
-    o.path(grin(x, y - 20, w * .92, 52, .2), '#fffbe9', stroke='#1b1614', stroke_width=11, stroke_linejoin='round')
-    draw_brows(o, f, '#2a1c18', .02, thick=1.25)
-    for k in 'LR':
+    if f.arm:
+        for k, g, _ in parts(f):
+            if k == 'nose':
+                o.path(g, '#1b1614')
+    elif f.talk:
+        draw_grin(o, f, x, y - 20, w * .92, 52, dark='#8a2f2c', tongue='#e88a6e', teeth='#fffbe9', line='#1b1614', lw=11)
+    else:
+        o.path(f.lips(x, y - 20, w * .92, 52, .2), '#fffbe9', stroke='#1b1614', stroke_width=11, stroke_linejoin='round')
+    if not f.arm:
+        draw_brows(o, f, '#2a1c18', .02, thick=1.25)
+    for k in '' if f.arm else 'LR':
         ex, ey, *_ = f.eye(k, -.01)
         o.line(arc(ex, ey, 27, -11), '#1b1614', 11) if c.blink else o.ell(ex, ey, 16, 20, '#1b1614')
         if not c.blink:
@@ -268,14 +299,14 @@ def stained_glass(c):
 
 @style('mosaic', 'Roman Mosaic', 'Craft', 'Hand-set stone tiles that follow the contours of your face.')
 def mosaic(c):
-    f = Fig(c.spec, cy=488, s=178, round=.35, down=.92, blink=c.blink)
+    f = Fig(c.spec, cy=488, s=178, round=.35, down=.92, pose=c)
     p = f.pal
     n = 1024
     s = SVG()
     s.rect(0, 0, n, n, '#e8dcc3')
     for k, g, col in parts(f, .045, 100, eye=(20, 24), brow=1.6, mouth=(1.0, 58)):
-        s.path(g, col)
-        if k == 'face':
+        s.path(g.buffer(6) if k == 'mouth' and c.mouth == 'M' else g, col)
+        if k == 'face' and not f.arm:
             sh = np.vstack([[0, 0], f.at(-.42, -1), f.at(-.55, .3), f.at(-.3, 1.2), f.at(0, 1.9), [0, 1100]])
             s.path(g.intersection(G.poly(sh)), p.skin_d)
             s.path(g.intersection(G.poly(G.ellipse(*f.at(.25, -.5), 90, 60))), p.skin_l)
@@ -287,13 +318,12 @@ def mosaic(c):
     # rows of tesserae run parallel to the outlines: iso-lines of the distance to each region
     lab = np.zeros((n, n), np.int32)
     ps = parts(f, .045, 100, eye=(20, 24), brow=1.6, mouth=(1.0, 58))
-    keep = [q for q in ps if q[0] not in ('cheek', 'nose')]
+    keep = [(k, g.buffer(6) if k == 'mouth' and c.mouth == 'M' else g, q) for k, g, q in ps if k not in ('cheek', 'nose')]
     for i, (k, g, _) in enumerate(keep):
         lab[mask(g) > .5] = i + 1
     from scipy.ndimage import distance_transform_edt as edt
     size = 17.0
     cen = []
-    r = np.random.default_rng(2)
     taken = np.zeros((n, n), np.uint8)
     out = R.canvas('#8d8272') * (1 + R.noise(n, 2.5, 6)[..., None] * .07)
     H = np.zeros((n, n), np.float32)
@@ -302,7 +332,7 @@ def mosaic(c):
         if not m.any():
             continue
         d = edt(np.pad(m, 1))[1:-1, 1:-1].astype(np.float32) if i else edt(m).astype(np.float32)
-        small = i and keep[i - 1][0] in ('eye', 'brow', 'mouth')
+        small = i and keep[i - 1][0] in ('eye', 'brow', *MOUTH)
         z = 12.0 if small else size
         dd = R.blur(d, 3)
         gy, gx = np.gradient(dd)
@@ -321,6 +351,7 @@ def mosaic(c):
                     xi, yi = int(np.clip(x, 0, n - 1)), int(np.clip(y, 0, n - 1))
                     cen.append((x, y, np.arctan2(gy[yi, xi], gx[yi, xi]), z, i))
     for x, y, a, z, i in cen:
+        r = np.random.default_rng((int(x * 2), int(y * 2), 7))   # by place, so a tile never changes when another part moves
         a += r.normal(0, .05)
         w, h = z * r.uniform(.86, .96), z * r.uniform(.84, .92)
         q = np.array([(-w, -h), (w, -h), (w, h), (-w, h)]) / 2 + r.normal(0, .6, (4, 2))
@@ -349,7 +380,7 @@ def mosaic(c):
 
 @style('icing', 'Iced Biscuit', 'Craft', 'Royal icing flooded onto a baked biscuit. Looks edible.')
 def icing(c):
-    f = Fig(c.spec, cy=500, s=172, round=.85, down=.80, power=2.15, w=1.03, blink=c.blink)
+    f = Fig(c.spec, cy=500, s=172, round=.85, down=.80, power=2.15, w=1.03, pose=c)
     p = f.pal
     n = 1024
     b = dict(drop=.18, width=1.15, slope=.34, neck=.34, bottom=930)
@@ -381,8 +412,8 @@ def icing(c):
             continue
         col = dict(torso=K.tweak(p.cloth, dL=.12, c=2.2), flapL='#ffffff', flapR='#ffffff', face=K.tweak(p.skin, dL=.05)).get(k, col)
         g = g.buffer(-3) if k in ('torso', 'face', 'hair') else g
-        im = ice(im, g, col, *(dict(eye=(12, .8), brow=(9, .8), nose=(7, .8), mouth=(12, .7)).get(k, (20, .55))), lift=.5 if k in ('eye', 'brow', 'nose', 'mouth') else 1)
-        if k == 'face':
+        im = ice(im, g, col, *(dict(eye=(12, .8), brow=(9, .8), nose=(7, .8), mouth=(12, .7), teeth=(8, .7), tongue=(8, .7)).get(k, (20, .55))), lift=.5 if k in ('eye', 'brow', 'nose', *MOUTH) else 1)
+        if k == 'face' and not f.arm:
             for sx in (-1, 1):
                 q = f.at(sx * .60, .55)
                 a = np.exp(-(((x - q[0]) / 36) ** 2 + ((y - q[1]) / 28) ** 2)) * .75
@@ -393,7 +424,7 @@ def icing(c):
                 if not gg.is_empty:
                     im = ice(im, gg, p.hair_l, 6, .8, .4)
     b_ = f.bust(**b)
-    if 'buttons' in b_:
+    if 'buttons' in b_ and not f.arm:
         for i in range(1):
             im = ice(im, G.poly(G.ellipse(512, min(b_['placket'][0][1] + 34, 912), 9)), p.tint(.80, .15), 9, .8, .5)
     return R.clamp(im)
@@ -401,7 +432,7 @@ def icing(c):
 
 @style('enamel-pin', 'Enamel Pin', 'Craft', 'Hard enamel in polished gold cloisons. The one people ask about.')
 def enamel_pin(c):
-    f = Fig(c.spec, cy=480, s=170, round=.6, down=.86, power=2.2, blink=c.blink)
+    f = Fig(c.spec, cy=480, s=170, round=.6, down=.86, power=2.2, pose=c)
     p = f.pal
     n = 1024
     b = dict(drop=.26, width=1.32, slope=.40, neck=.42, bottom=1000)
@@ -409,8 +440,8 @@ def enamel_pin(c):
     from shapely.ops import unary_union
     ring = G.poly(G.ellipse(512, 512, 398, n=200))
     head = unary_union([g for k, g, _ in ps if k in ('face', 'hair', 'earL', 'earR')])
-    ps = [(k, g if k in ('face', 'hair', 'earL', 'earR', 'eye', 'brow', 'mouth', 'nose', 'cheek') else g.intersection(ring), col) for k, g, col in ps]
-    body = ring.union(head)
+    ps = [(k, g if k in ('face', 'hair', 'earL', 'earR', 'eye', 'brow', *MOUTH, 'nose', 'cheek') or f.arm else g.intersection(ring), col) for k, g, col in ps]
+    body = unary_union([g for _, g, _ in ps]) if f.arm else ring.union(head)
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
     im = R.canvas('#3c4a5e')                               # denim
     tw = np.sin((x + y) * 2 * np.pi / 9) * .5 + np.sin((x - y * .2) * 2 * np.pi / 4.2) * .22
@@ -420,7 +451,7 @@ def enamel_pin(c):
     s = SVG()
     s.path(body, p.tint(.84, .11))
     a0 = 0
-    for i in range(0, 24, 2):                              # sunburst enamel
+    for i in range(0, 0 if f.arm else 24, 2):              # sunburst enamel
         a, e = np.radians(i * 15), np.radians(i * 15 + 15)
         s.path(ring.intersection(G.poly(G.P((512, 512), (512 + 900 * np.cos(a), 512 + 900 * np.sin(a)), (512 + 900 * np.cos(e), 512 + 900 * np.sin(e))))), p.tint(.76, .13))
     L = SVG()
@@ -433,21 +464,22 @@ def enamel_pin(c):
     # metal lines, with later pieces hiding earlier ones
     vis, top = [], None
     for k, g, _ in reversed(ps):
-        if k in ('cheek', 'nose'):
+        if k in ('cheek', 'nose') and not f.arm:
             continue
         vis.append((k, g if top is None else g.difference(top)))
         top = g if top is None else top.union(g)
     for k, g in vis:
-        if k in ('eye', 'brow'):
+        if k in ('eye', 'brow', 'teeth', 'tongue'):
             continue
         L.path(g, 'none', stroke='#fff', stroke_width=w, stroke_linejoin='round')
-    for h in f.hair(.06, 98, 0, 1):
+    for h in [] if f.arm else f.hair(.06, 98, 0, 1):
         with L.group(clip_path=L.clip(G.poly(h).buffer(-3))):
             for q in strands(f, 6, (.42, .98), 5):
                 L.path(G.taper(q, 1, 5, 7), '#fff')
     x0, y0 = f.at(0, .55)
-    L.path(G.taper(G.bezier((x0 - 17, y0), (x0, y0 + 18), (x0 + 17, y0)), 5, 5, 8), '#fff')
-    L.path(body, 'none', stroke='#fff', stroke_width=26, stroke_linejoin='round')
+    if not f.arm:
+        L.path(G.taper(G.bezier((x0 - 17, y0), (x0, y0 + 18), (x0 + 17, y0)), 5, 5, 8), '#fff')
+    L.path(body, 'none', stroke='#fff', stroke_width=14 if f.arm else 26, stroke_linejoin='round')
     en = R.flat(s.png())
     metal = R.clamp(L.png()[..., 3])
     gloss = R.clamp(1 - np.abs((x * .75 + y) - 560 - 40 * np.sin(x / 160)) / 90) * .13 + R.clamp(1 - np.abs((x * .75 + y) - 800) / 26) * .09

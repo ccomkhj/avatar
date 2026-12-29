@@ -38,8 +38,9 @@ class Pal:
 
 
 class Fig:
-    def __init__(self, sp: FaceSpec, cx=512, cy=440, s=185, round=0.0, power=2.2, w=1.0, up=1.0, down=1.0, chin=None, top=None, blink=False):
-        self.sp, self.cx, self.cy, self.s, self.blink = sp, cx, cy, s, blink
+    def __init__(self, sp: FaceSpec, cx=512, cy=440, s=185, round=0.0, power=2.2, w=1.0, up=1.0, down=1.0, chin=None, top=None, pose=None):
+        self.sp, self.cx, self.cy, self.s = sp, cx, cy, s
+        self.blink, self.talk, self.arm = getattr(pose, 'blink', False), getattr(pose, 'mouth', None), getattr(pose, 'arm', False)
         self.w, self.up, self.down = w, up, down
         c = np.array(sp.contour)
         co, si = np.abs(np.cos(TH)), np.abs(np.sin(TH))
@@ -140,6 +141,10 @@ class Fig:
         x, y = self.at(0, m['y'])
         return x, y, m['w'] / 2 * self.s * self.w
 
+    def lips(self, x, y, w, h, curve=0.25, n=26):
+        """Mouth outline: the resting smile, or the speaking shape of the current pose."""
+        return viseme(self.talk, x, y, w, h)[0] if self.talk else grin(x, y, w, h, curve, n)
+
     @property
     def smile(self):
         return self.sp.mouth['smile']
@@ -230,7 +235,65 @@ def grin(x, y, w, h, curve=0.25, n=26):
     return np.vstack([a, b[1:-1]])
 
 
-def draw_grin(s, x, y, w, h, curve=0.25, dark='#6d2f35', tongue='#e07a78', teeth='#fffdf8', tooth_h=0.42, line=None, lw=0):
+# Speaking mouths. (half width, opening, corner height, teeth, tongue), sizes relative
+# to the resting smile, so a small-mouthed style also speaks with a small mouth.
+VISEMES = dict(
+    M=(.56, .00, .0, 0, 0),        # m b p, short pauses
+    S=(.80, .32, .22, .80, 0),     # s t i: teeth together
+    E=(.76, .52, .24, .36, .25),   # e, most consonants
+    A=(.68, .90, .34, .22, .36),   # a: wide open
+    O=(.42, .72, .5, 0, .22),      # o
+    U=(.27, .42, .5, 0, 0))        # u w
+
+
+def viseme(v, x, y, w, h):
+    """-> (outline, teeth or None, tongue or None) for a mouth whose resting smile
+    has its corners at (x -/+ w, y) and is h deep. Canvas orientation, y down."""
+    W, H, c, th, tg = VISEMES[v]
+    r = (w + 1.4 * h) / 2
+    W, H, top = W * r, H * r, y + .10 * r
+    if v == 'M':
+        return G.taper(arc(x, top + .12 * r, W, .15 * r), .05 * r, .05 * r, .115 * r), None, None
+    if v in 'OU':
+        g = G.ellipse(x, top + H / 2, W, H / 2, n=44)
+    else:
+        yc = top + H * c
+        up = G.bezier((x - W, yc), (x - W * .55, top - H * c * .33), (x + W * .55, top - H * c * .33), (x + W, yc), n=26)
+        lo = G.bezier((x + W, yc), (x + W * .92, yc + H * (1 - c) * 1.33), (x - W * .92, yc + H * (1 - c) * 1.33), (x - W, yc), n=26)
+        g = np.vstack([up, lo[1:-1]])
+    clip = lambda q: _biggest(G.poly(q).intersection(G.poly(g)))
+    teeth = clip(G.P((x - 2 * W, top - H), (x + 2 * W, top - H), (x + 2 * W, top + H * th), (x - 2 * W, top + H * th))) if th else None
+    tongue = clip(G.ellipse(x, top + H * 1.08, W * .66, H * tg * 1.3)) if tg else None
+    return g, teeth, tongue
+
+
+def _biggest(g):
+    rs = G.rings(g) if not g.is_empty else []
+    return max(rs, key=lambda q: abs(G.area(q))) if rs else None
+
+
+def inside(p, dark):
+    """Colour of an open mouth: on deep skin a warmer red, so small shapes stay readable.
+    Never a pale outline around the lips: that is an old and ugly caricature."""
+    L = K.lch(p.skin)[0]
+    return K.from_lch(max(L + .07, .40), .125, 18) if L < .52 else dark
+
+
+def draw_grin(s, f, x, y, w, h, curve=0.25, dark='#6d2f35', tongue='#e07a78', teeth='#fffdf8', tooth_h=0.42, line=None, lw=0):
+    if f.talk:
+        g, th, tg = viseme(f.talk, x, y, w, h)
+        if line is None and dark == '#6d2f35':
+            dark = inside(f.pal, dark)
+        if f.talk == 'M':
+            return s.path(g, line or dark)
+        s.path(g, dark)
+        if tongue and tg is not None:
+            s.path(tg, tongue)
+        if teeth and th is not None:
+            s.path(th, teeth)
+        if line:
+            s.line(g, line, lw, closed=True)
+        return s
     g = grin(x, y, w, h, curve)
     c = s.clip(g)
     s.path(g, dark)
@@ -242,7 +305,7 @@ def draw_grin(s, x, y, w, h, curve=0.25, dark='#6d2f35', tongue='#e07a78', teeth
             s.path(np.vstack([up - [0, 6], up[::-1] + [0, h * tooth_h]]), teeth)
     if line:
         s.line(g, line, lw, closed=True)
-    return g
+    return s
 
 
 def draw_brows(s, fg, color=None, lift=0.0, spread=1.0, thick=1.0, ends=(.45, .8)):

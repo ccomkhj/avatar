@@ -33,7 +33,6 @@ class SVG:
 
     def path(self, p, fill='none', closed=True, **kw):
         """p: points, a list of rings, a shapely geometry, or raw path data."""
-        from .geom import rings
         if hasattr(p, 'geom_type'):
             gs = [q for q in getattr(p, 'geoms', [p]) if q.geom_type == 'Polygon']
             data = ''.join(d(np.array(r.coords)[:-1]) for q in gs for r in [q.exterior, *q.interiors])

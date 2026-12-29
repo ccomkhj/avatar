@@ -2,13 +2,13 @@
 import numpy as np
 from . import style
 from .. import color as K, geom as G, raster as R
-from ..figure import Fig, draw_bust, draw_ears, draw_grin, draw_brows, almond, arc, grin, strands, shine
+from ..figure import Fig, draw_bust, draw_ears, draw_grin, draw_brows, almond, arc, strands, shine
 from ..svg import SVG, mask
 
 
 @style('anime-film', 'Summer Anime Film', 'Comics & animation', 'Cel shading over a painted sky. Warm, nostalgic, a little cinematic.')
 def anime_film(c):
-    f = Fig(c.spec, cy=512, s=186, round=.45, down=.86, power=2.05, blink=c.blink)
+    f = Fig(c.spec, cy=512, s=186, round=.45, down=.86, power=2.05, pose=c)
     p, s = f.pal, SVG()
     # painted sky and meadow
     y, x = np.mgrid[0:1024, 0:1024] / 1024
@@ -69,7 +69,7 @@ def anime_film(c):
     x, y = f.at(0, .55)
     s.path(G.P((x - 3, y - 8), (x + 9, y + 8), (x - 8, y + 9)), p.skin_dd, opacity=.85)
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 18, w * .72, 38, .22, tooth_h=.36, dark='#8c3a3c', line=ln, lw=4)
+    draw_grin(s, f, x, y - 18, w * .72, 38, .22, tooth_h=.36, dark='#8c3a3c', line=ln, lw=4)
     im = s.png()
     out = R.over(bg, im[..., :3], im[..., 3])
     glow = R.blur(out, 34)
@@ -88,7 +88,7 @@ def tone(n, pitch, ang, dark, soft=1.2):
 
 @style('manga', 'Manga Ink', 'Comics & animation', 'Black, white and screentone with focus lines.')
 def manga(c):
-    f = Fig(c.spec, cy=490, s=190, round=.35, down=.93, power=1.95, blink=c.blink)
+    f = Fig(c.spec, cy=490, s=190, round=.35, down=.93, power=1.95, pose=c)
     s, ln = SVG(), '#111'
     o = dict(stroke=ln, stroke_width=6, stroke_linejoin='round')
     b = f.bust(drop=.38, width=1.8, neck=.46)
@@ -131,10 +131,12 @@ def manga(c):
     x, y = f.at(.0, .40)
     s.path(G.taper(G.bezier((x + 8, y - 26), (x + 27, y + 34), (x - 8, y + 34)), 1, 3, 6), ln)
     x, y, w = f.mouth()
-    g = grin(x, y - 22, w * .86, 44, .22)
-    s.path(g, '#fff', **o)
-    s.line(G.bezier((x - w * .6, y + 14), (x, y + 32), (x + w * .6, y + 14)), ln, 3)
-    s.path(G.taper(G.bezier((x - 24, y + 50), (x, y + 57), (x + 24, y + 50)), 1, 1, 6), ln)
+    if c.mouth:
+        draw_grin(s, f, x, y - 22, w * .80, 42, dark=ln, tongue=None, teeth='#fff', line=ln, lw=6)
+    else:
+        s.path(f.lips(x, y - 22, w * .86, 44, .22), '#fff', **o)
+        s.line(G.bezier((x - w * .6, y + 14), (x, y + 32), (x + w * .6, y + 14)), ln, 3)
+        s.path(G.taper(G.bezier((x - 24, y + 50), (x, y + 57), (x + 24, y + 50)), 1, 1, 6), ln)
     im = s.png()
     a, L = im[..., 3], im[..., :3].mean(-1)
     out = np.ones((1024, 1024), np.float32)
@@ -167,7 +169,7 @@ def manga(c):
 
 @style('rubber-hose', '1930s Cartoon', 'Comics & animation', 'Pie-cut eyes, white gloves and film grain.')
 def rubber_hose(c):
-    f = Fig(c.spec, cy=432, s=182, round=.95, down=.72, power=2.1, w=1.02, blink=c.blink)
+    f = Fig(c.spec, cy=432, s=182, round=.95, down=.72, power=2.1, w=1.02, pose=c)
     s = SVG()
     ink, mid, lt = '#191512', '#8f8576', '#efe6d2'
     o = dict(stroke=ink, stroke_width=11, stroke_linejoin='round', stroke_linecap='round')
@@ -178,6 +180,8 @@ def rubber_hose(c):
     s.circle(512, 500, 372, lt)
     cy = f.chin_y - 34
     for sx in (-1, 1):                                   # hose arms
+        if c.hide == ('L' if sx < 0 else 'R'):
+            continue
         pts = G.bezier((512 + sx * 88, cy + 96), (512 + sx * 235, cy + 80), (512 + sx * 262, cy + 200), (512 + sx * 176, cy + 206))
         if sx > 0:
             pts = G.bezier((600, cy + 96), (730, cy + 190), (808, cy + 90), (806, cy - 20))
@@ -210,21 +214,22 @@ def rubber_hose(c):
                 if q is not None:
                     s.path(q, '#e9dfca')
     for k, sx in (('L', -1), ('R', 1)):
-        x, y = 512 + sx * 72, f.cy + 18
-        q, t = f.brow(k, .22, .92, .95)
+        x, y = 512 + sx * 72, f.cy + 4
+        q, t = f.brow(k, .28, .92, .95)
         s.path(G.taper(q, t * .5, t * .7, t * 1.1), ink)
         if c.blink:
             s.line(arc(x, y + 20, 42, -24), ink, 13)
             continue
-        s.ell(x, y, 47, 68, '#fffdf6', **o)
+        s.ell(x, y, 47, 65, '#fffdf6', **o)
         px, py = x + 4, y + 14
         s.path(np.vstack([[px, py], G.ellipse(px, py, 27, 42, a0=-22, a1=292, n=50)]), ink)
     x, y = f.at(0, .62)
     s.ell(x, y, 31, 23, ink)
     s.ell(x + 9, y - 8, 8, 5, '#fffdf6')
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 4, w * 1.22, 74, .35, dark=ink, tongue=mid, teeth='#fffdf6', tooth_h=.32, line=ink, lw=10)
-    for sx in (-1, 1):
+    y += 9
+    draw_grin(s, f, x, y - (12 if c.mouth else 4), w * (.95 if c.mouth else 1.22), 52 if c.mouth else 74, .35, dark=ink, tongue=mid, teeth='#fffdf6', tooth_h=.32, line=ink, lw=10)
+    for sx in () if c.mouth else (-1, 1):
         s.line(G.bezier((x + sx * (w * 1.22 - 9), y - 22), (x + sx * (w * 1.22 + 15), y - 10), (x + sx * (w * 1.22 + 8), y + 10)), ink, 9)
     im = R.flat(s.png())
     im = R.blur(im, .9) + (R.noise(1024, 1.5, 2)[..., None] * .035 + R.noise(1024, 300, 3)[..., None] * .012)
@@ -240,7 +245,7 @@ def rubber_hose(c):
 
 @style('pop-art', 'Pop Art Halftone', 'Comics & animation', 'Sixties comic print: Ben-Day dots, primaries and a burst.')
 def pop_art(c):
-    f = Fig(c.spec, cy=475, s=188, round=.25, down=.95, blink=c.blink)
+    f = Fig(c.spec, cy=475, s=188, round=.25, down=.95, pose=c)
     ln, W = '#15131c', 11
     yel, red, blue = '#ffd23f', '#ef3e46', '#2a7de1'
     p = f.pal
@@ -302,7 +307,7 @@ def pop_art(c):
     x0, y0 = f.at(0, .3)
     s.path(G.taper(G.bezier((x0 + 14, y0 - 30), (x0 + 48, y0 + 62), (x0 - 10, y0 + 60)), 3, 4, 10), ln)
     x0, y0, w = f.mouth()
-    draw_grin(s, x0, y0 - 24, w * .98, 60, .22, dark=ln, tongue=red, tooth_h=.6, line=ln, lw=9)
+    draw_grin(s, f, x0, y0 - 24, w * .98, 60, .22, dark=ln, tongue=red, tooth_h=.6, line=ln, lw=9)
     top = s.png()
     im = R.over(im, top[..., :3], top[..., 3])
     return R.clamp(R.paper(im, .012, 4))
@@ -310,7 +315,7 @@ def pop_art(c):
 
 @style('saturday', 'Saturday Morning', 'Comics & animation', 'Bouncy TV-cartoon shapes: bulging eyes, bean nose, giant grin.')
 def saturday(c):
-    f = Fig(c.spec, cy=440, s=172, round=.8, down=1.0, up=.92, power=2.6, w=.98, blink=c.blink)
+    f = Fig(c.spec, cy=440, s=172, round=.8, down=1.0, up=.92, power=2.6, w=.98, pose=c)
     p, s = f.pal, SVG()
     ln, W = '#2a1d2e', 12
     o = dict(stroke=ln, stroke_width=W, stroke_linejoin='round', stroke_linecap='round')
@@ -337,8 +342,8 @@ def saturday(c):
             if q is not None:
                 s.path(q, p.hair_ll)
     x, y, w = f.mouth()
-    draw_grin(s, x, y - 34, w * 1.25, 112, .20, dark='#7a1f3d', tongue='#ff7f8f', tooth_h=.36, line=ln, lw=W)
-    for sx in (-1, 1):
+    draw_grin(s, f, x, y - 34, w * 1.25, 112, .20, dark='#7a1f3d', tongue='#ff7f8f', tooth_h=.36, line=ln, lw=W)
+    for sx in () if c.mouth else (-1, 1):
         q = (x + sx * (w * 1.25), y - 34)
         s.line(G.bezier((q[0] - sx * 6, q[1] - 14), (q[0] + sx * 16, q[1] - 4), (q[0] + sx * 10, q[1] + 16)), ln, 9)
     for k, sx in (('L', -1), ('R', 1)):

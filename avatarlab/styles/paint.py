@@ -2,19 +2,64 @@
 import cv2
 import numpy as np
 from . import style
-from .craft import parts, visible
+from .craft import parts, visible, MOUTH
 from .character import leaf
 from .comic import tone
 from .. import color as K, geom as G, raster as R
-from ..figure import Fig, draw_brows, draw_grin, draw_almond_eyes, almond, arc, grin, strands, shine
+from ..figure import Fig, draw_bust, draw_ears, draw_brows, draw_grin, draw_almond_eyes, almond, arc, strands, shine, viseme
 from ..svg import SVG, mask
 
 F = np.float32
 
 
-def portrait(ph, zoom=1.0, dy=0, smooth=2, lift=.0):
+def lip_box(lm):
+    """Mouth position from the landmarks, as viseme() arguments."""
+    from ..analyze import LIP_OUT
+    q = lm[LIP_OUT]
+    w = np.ptp(q[:, 0]) / 2
+    return q[:, 0].mean(), q[:, 1].min() + w * .14, w * .86, w * .60
+
+
+def repose(im, lm, c):
+    """Paint closed lids or a drawn speaking mouth over the pixels, before a style paints them."""
+    from ..analyze import EYE, LIP_OUT
+    u = abs(lm[454, 0] - lm[234, 0]) / 2
+    at = lambda x, y: np.median(im[max(int(y) - 5, 0):int(y) + 6, max(int(x) - 5, 0):int(x) + 6].reshape(-1, 3), 0)
+    y = np.arange(1024, dtype=F)[:, None, None]
+
+    def cover(im, q, a, b, soft):
+        """Fill q with a blend from the colour at a (above) to the colour at b (below)."""
+        t = np.clip((y - a[1]) / (b[1] - a[1]), 0, 1)
+        fill = (at(*a) * (1 - t) + at(*b) * t) * np.ones((1, 1024, 1), F)
+        return R.over(im, fill.astype(F), R.blur(mask(q), soft))
+    s = SVG()
+    if c.blink:
+        for e in EYE.values():
+            q = lm[[*e['top'], *e['bot'], e['out'], e['inn']]]
+            m, r = q.mean(0), np.ptp(q[:, 0]) / 2
+            im = cover(im, G.ellipse(*m, r * 1.22, r * .74), m - [0, r * .80], m + [0, r * .95], u * .02)
+            s.path(G.taper(arc(*m, r * .95, -r * .20), u * .012, u * .012, u * .036), '#2a1d1c')
+    if c.mouth:
+        q = lm[LIP_OUT]
+        m = q.mean(0)
+        r = np.ptp(q, axis=0) / 2
+        im = cover(im, G.ellipse(*m, r[0] * 1.14, r[1] * 1.28, power=2.4), (m[0], m[1] - r[1] * 1.55), (m[0], m[1] + r[1] * 1.62), u * .03)
+        g, teeth, tongue = viseme(c.mouth, *lip_box(lm))
+        s.path(g, '#5a2226', stroke=c.spec.lips, stroke_width=u * .05, stroke_linejoin='round')
+        for t, col in ((tongue, '#c9645f'), (teeth, '#fbf6ee')):
+            if t is not None:
+                s.path(t, col)
+    d = s.png()
+    return R.over(im, d[..., :3], d[..., 3]).astype(F)
+
+
+def portrait(c, zoom=1.0, dy=0, smooth=2, lift=.0):
     """Photo pixels, evened out so painted styles look rested rather than gritty.
     Returns (rgb, masks dict) at 1024, optionally zoomed around the face."""
+    if c.arm:
+        from ..arms import arm_photo
+        return arm_photo(c)
+    ph = c.photo
     im = (ph.rgb * 255).astype(np.uint8)
     for _ in range(smooth):
         im = cv2.bilateralFilter(im, 9, 28, 9)
@@ -30,14 +75,20 @@ def portrait(ph, zoom=1.0, dy=0, smooth=2, lift=.0):
         im = K.lab2rgb(lab).astype(F)
     A = np.float32([[zoom, 0, 512 - 512 * zoom], [0, zoom, 470 - 512 * zoom + dy]])
     t = lambda a: cv2.warpAffine(a.astype(F), A, (1024, 1024), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    return t(im), dict(hair=t(ph.hair), skin=t(ph.skin), body=t(ph.body), cloth=t(ph.cloth), person=t(ph.person)), np.c_[ph.lm[:, 0] * zoom + A[0, 2], ph.lm[:, 1] * zoom + A[1, 2]]
+    lm = np.c_[ph.lm[:, 0] * zoom + A[0, 2], ph.lm[:, 1] * zoom + A[1, 2]]
+    im = t(im)
+    if c.blink or c.mouth:
+        im = repose(im, lm, c)
+    return im, dict(hair=t(ph.hair), skin=t(ph.skin), body=t(ph.body), cloth=t(ph.cloth), person=t(ph.person)), lm
 
 
-def feature_tone(T, lm, spec, blink=False, k=1.0):
+def feature_tone(T, lm, c):
     """Make eyes, brows and smile survive tonal reduction: redraw them from the
     landmarks into the tone map (0 = ink, 1 = paper)."""
     from ..analyze import EYE, LIP_OUT, LIP_IN
-    s = SVG()
+    if c.arm:
+        return T
+    s, spec = SVG(), c.spec
     P_ = lambda ids: lm[ids]
     u = abs(lm[454, 0] - lm[234, 0]) / 2
     for side, e in EYE.items():
@@ -47,26 +98,36 @@ def feature_tone(T, lm, spec, blink=False, k=1.0):
         b = b[np.argsort(b[:, 0])]
         up = a - np.c_[np.zeros(len(a)), np.sin(np.linspace(0, np.pi, len(a))) * u * .022]
         eye = np.vstack([up, b[::-1]])
-        s.path(eye, '#f4f4f4')
-        with s.group(clip_path=s.clip(eye)):
-            ix, iy = lm[e['iris'], :2]
-            s.circle(ix, iy, u * .083, '#0a0a0a')
-            s.circle(ix + u * .028, iy - u * .03, u * .022, '#ffffff')
-        s.path(G.taper(G.spline(up, 6), u * .022, u * .022, u * .042), '#050505')
+        if c.blink:
+            m, r = eye.mean(0), np.ptp(eye[:, 0]) / 2
+            s.path(G.taper(arc(*m, r, -r * .22), u * .02, u * .02, u * .05), '#050505')
+        else:
+            s.path(eye, '#f4f4f4')
+            with s.group(clip_path=s.clip(eye)):
+                ix, iy = lm[e['iris'], :2]
+                s.circle(ix, iy, u * .083, '#0a0a0a')
+                s.circle(ix + u * .028, iy - u * .03, u * .022, '#ffffff')
+            s.path(G.taper(G.spline(up, 6), u * .022, u * .022, u * .042), '#050505')
         br = (P_(e['brow_up']) + P_(e['brow_lo'])) / 2
         br = G.spline(br - [0, u * .01], 8)
         s.path(G.taper(br, u * .035, u * .06, u * .085), '#1c1c1c')
-    s.path(P_(LIP_OUT), '#8a8a8a')
     inn = P_(LIP_IN)
-    if spec.mouth['open'] > .03:
-        s.path(inn, '#fdfdfd' if spec.mouth['teeth'] else '#222', stroke='#202020', stroke_width=u * .02, stroke_linejoin='round')
+    if c.mouth:
+        g, teeth, _ = viseme(c.mouth, *lip_box(lm))
+        s.path(g, '#101010', stroke='#101010', stroke_width=u * .02, stroke_linejoin='round')
+        if teeth is not None:
+            s.path(teeth, '#fdfdfd')
     else:
-        i = inn[np.argsort(inn[:, 0])]
-        s.path(G.taper(G.smooth(G.resample(i, 30), 3, False), u * .015, u * .015, u * .035), '#202020')
-    for a in (61, 291):
-        s.circle(*lm[a], u * .022, '#202020')
+        s.path(P_(LIP_OUT), '#8a8a8a')
+        if spec.mouth['open'] > .03:
+            s.path(inn, '#fdfdfd' if spec.mouth['teeth'] else '#222', stroke='#202020', stroke_width=u * .02, stroke_linejoin='round')
+        else:
+            i = inn[np.argsort(inn[:, 0])]
+            s.path(G.taper(G.smooth(G.resample(i, 30), 3, False), u * .015, u * .015, u * .035), '#202020')
+        for a in (61, 291):
+            s.circle(*lm[a], u * .022, '#202020')
     d = s.png()
-    return T * (1 - d[..., 3] * k) + d[..., 0] * d[..., 3] * k
+    return T * (1 - d[..., 3]) + d[..., 0] * d[..., 3]
 
 
 def orient(L, s=6):
@@ -79,7 +140,7 @@ def orient(L, s=6):
 
 @style('watercolour', 'Watercolour', 'Paint & print', 'Loose washes, blooms and darkened edges over a pencil sketch.')
 def watercolour(c):
-    f = Fig(c.spec, cy=470, s=176, round=.3, down=.93, blink=c.blink)
+    f = Fig(c.spec, cy=470, s=176, round=.3, down=.93, pose=c)
     p = f.pal
     n = 1024
     grain = R.noise(n, 3, 4, 2)
@@ -107,12 +168,12 @@ def watercolour(c):
     im = R.over(im, R.canvas('#fbf7ee') * (1 + grain * .012)[..., None], keep * .93)
     fade = R.clamp((1010 - y + R.noise(n, 90, 77, 4) * 34) / 120)
     for i, (k, g, col) in enumerate(ps):
-        if k in ('eye', 'mouth'):
+        if k in ('eye', *MOUTH):
             continue
         g = g.buffer(-2.2) if k not in ('nose', 'brow') else g
         m = mask(g)
-        if k == 'face':
-            m = m * (1 - mask(G.poly(grin(f.mouth()[0], f.mouth()[1] - .11 * f.s, f.mouth()[2] * .92, 50, .22))))
+        if k == 'face' and not f.arm:
+            m = m * (1 - mask(G.poly(f.lips(f.mouth()[0], f.mouth()[1] - .11 * f.s, f.mouth()[2] * .92, 50, .22))))
         if k in ('torso', 'flapL', 'flapR', 'neck'):
             m = m * (fade if k == 'torso' else 1)
         if k == 'cheek':
@@ -134,10 +195,17 @@ def watercolour(c):
             im = wash(im, m, K.tweak(col, dL=.09), .85, .55, .16, i)
     # shadow glaze on one side of the face
     g = G.poly(np.vstack([f.at(-1.3, -.5), f.at(-.62, -.2), f.at(-.66, .5), f.at(-.38, 1.2), f.at(.15, 1.5), f.at(0, 1.9), f.at(-1.4, 1.9)])).intersection(G.poly(f.face()))
-    im = wash(im, R.blur(mask(g), 5), p.skin_d, .30, .25, .12, 60, 2)
+    if not f.arm:
+        im = wash(im, R.blur(mask(g), 5), p.skin_d, .30, .25, .12, 60, 2)
     s = SVG()                                              # pencil + a few brush accents
     pc = K.from_lch(.38, .02, 60)
     jit = lambda q, sd: G.wobble(G.resample(q, 90), 1.7, 7, sd, False)
+    if f.arm:
+        for i, (k, g, _) in enumerate(ps):
+            for q in G.rings(g):
+                s.line(jit(q, i), K.tweak(p.skin_dd, dL=-.06) if k == 'nose' else pc, 3 if k == 'nose' else 1.9, opacity=.7)
+        d = s.png()
+        return R.clamp(R.over(R.clamp(im), d[..., :3], d[..., 3]))
     for i, q in enumerate([f.face(), *f.hair(.03, 110)]):
         for j in range(2):
             s.line(jit(q, i * 3 + j), pc, 1.7, opacity=.55)
@@ -155,7 +223,10 @@ def watercolour(c):
             s.ell(ex, ey, 14, 18, p.ink, opacity=.92)
             s.circle(ex + 5, ey - 7, 4.6, '#fff')
     mx, my, w = f.mouth()
-    s.line(jit(grin(mx, my - .11 * f.s, w * .92, 50, .22), 80), K.tweak(p.lips, dL=-.18), 3.2, opacity=.8)
+    if c.mouth:
+        draw_grin(s, f, mx, my - .11 * f.s, w * .92, 50, dark='#7d3a3c', tongue='#dd8a80', teeth='#fdf8ee', line=K.tweak(p.lips, dL=-.18), lw=3.2)
+    else:
+        s.line(jit(f.lips(mx, my - .11 * f.s, w * .92, 50, .22), 80), K.tweak(p.lips, dL=-.18), 3.2, opacity=.8)
     im = R.clamp(im)
     r = np.random.default_rng(9)
     for i in range(26):                                    # splatter
@@ -166,35 +237,83 @@ def watercolour(c):
     return R.clamp(R.over(im, d[..., :3], d[..., 3] * R.clamp(.86 + grain * .16)))
 
 
-@style('gouache', 'Painted Portrait', 'Paint & print', 'Painted stroke by stroke from the photo, coarse brush first.', 'photo')
+def sitter(c):
+    """The softly shaded drawing that the gouache brush copies.
+    -> rgb, masks, where fine brushes may go, where the finest may go."""
+    if c.arm:
+        im, m, _ = portrait(c)
+        z = m['person'] > .5
+        return im, m, z, z & (m['skin'] > .5)
+    f = Fig(c.spec, cy=470, s=186, round=.08, pose=c)
+    p, s = f.pal, SVG()
+    draw_bust(s, f, width=2.0)
+    draw_ears(s, f, inner=p.skin_dd)
+    face = f.face()
+    s.path(face, p.skin)
+    x0, y0 = f.at(0, .5)
+    with s.group(clip_path=s.clip(face)):
+        s.path(np.vstack([f.at(-1.3, -1.2), f.at(-.70, -.7), f.at(-.62, .1), f.at(-.50, .75), f.at(-.20, 1.25), f.at(0, 1.7), f.at(-1.4, 1.9)]), p.skin_dd, opacity=.62, filter=s.blur(26))
+        s.ell(*f.at(.40, -.45), 90, 100, p.skin_l, opacity=.8, filter=s.blur(30))
+        for sx, op in ((-1, .30), (1, .42)):
+            s.ell(*f.at(sx * .52, .50), 58, 46, p.blush, opacity=op, filter=s.blur(20))
+            s.ell(*f.at(sx * .44, -.02), 60, 30, p.skin_d, opacity=.5, filter=s.blur(13))
+        s.ell(*f.at(.55, .30), 44, 28, p.skin_l, opacity=.65, filter=s.blur(14))
+        s.path(np.vstack([f.at(-.10, -.05), f.at(-.02, .0), f.at(-.01, .55), f.at(-.19, .58)]), p.skin_dd, opacity=.6, filter=s.blur(9))
+        s.line(np.vstack([f.at(.03, .02), f.at(.04, .44)]), p.skin_l, 16, opacity=.8, filter=s.blur(6))
+        s.ell(*f.at(0, 1.02), 70, 22, p.skin_d, opacity=.55, filter=s.blur(13))
+        for h in f.hair(.035, 105):
+            s.path(h + [-6, 24], p.skin_dd, opacity=.55, filter=s.blur(10))
+    for h in f.hair(.03, 110, .02):
+        s.path(h, p.hair)
+        with s.group(clip_path=s.clip(h)):
+            for i, q in enumerate(strands(f, 15, (.4, 1), 5)):
+                s.path(G.taper(q, 4, 4, 20), (K.tweak(p.hair, L=.44, C=.05), p.hair_d, p.hair_l)[i % 3], opacity=.8, filter=s.blur(4))
+    d = s.png()
+    s = SVG()
+    x, y = f.at(0, .57)
+    s.path(G.taper(G.bezier((x - 27, y - 3), (x, y + 17), (x + 27, y - 3)), 4, 4, 9), p.skin_dd)
+    draw_brows(s, f, p.brow, .03, thick=1.05, ends=(.4, .8))
+    if c.blink:
+        for k in 'LR':
+            x, y, *_ = f.eye(k, -.02)
+            s.path(G.taper(arc(x, y + 2, 37, 9), 5, 5, 11), '#2a1c1a')
+    else:
+        draw_almond_eyes(s, f, 1.5, lash='#2a1c1a', lw=9)
+    x, y, w = f.mouth()
+    draw_grin(s, f, x, y - 16, w * .80, 40, .24, dark='#6a2b2e', line=K.tweak(p.lips, dL=-.06), lw=7, teeth='#f6ede0')
+    e = s.png()
+    im, a = R.over(d[..., :3], e[..., :3], e[..., 3]).astype(F), np.maximum(d[..., 3], e[..., 3]).astype(F)
+    hair = np.max([mask(h) for h in f.hair(.03, 110, .02)] or [np.zeros((1024, 1024), F)], 0)
+    fc = mask(face) > .5
+    det = SVG()                                            # the same area for every pose, so the brushwork around it holds still
+    for k in 'LR':
+        x, y, *_ = f.eye(k)
+        det.ell(x, y, 66, 44, '#fff')
+        q, tk = f.brow(k, .03)
+        det.path(G.taper(q, tk * 2, tk * 2, tk * 2.4), '#fff')
+    x, y, w = f.mouth()
+    det.ell(x, y + 14, w * 1.15, 74, '#fff')
+    det.ell(*f.at(0, .58), 44, 26, '#fff')
+    return im, dict(person=a, hair=hair), fc, det.png()[..., 3] > .5
+
+
+@style('gouache', 'Painted Portrait', 'Paint & print', 'A drawn portrait repainted stroke by stroke, coarse brush first.')
 def gouache(c):
-    im, m, lm = portrait(c.photo, 1.02, 10, 3, .02)
+    im, m, face, detail = sitter(c)
     n = 1024
     p = Fig(c.spec).pal
     y, x = np.mgrid[0:n, 0:n].astype(F)
     bg = R.canvas(p.tint(.80, .09)) + (R.rgb(p.tint(.90, .08, -28)) - R.rgb(p.tint(.80, .09))) * R.clamp((900 - y) / 800 + R.noise(n, 240, 3, 3) * .18)[..., None]
     per = R.clamp(m['person'])
-    lab = K.rgb2lab(R.clamp(im))
-    lab[..., 1:] *= 1.12
-    skin = (m['skin'] + m['body'] > .5)[..., None]
-    sk = K.rgb2lab(R.rgb(p.skin))
-    lab = np.where(skin, lab * [1, .55, .55] + [0, sk[1] * .45, sk[2] * .45], lab)
-    im = R.over(bg, K.lab2rgb(lab).astype(F), per)
+    im = R.over(bg, im, per)
     L = K.rgb2lab(im)[..., 0].astype(F)
     ang = orient(L, 7)
     ang_bg = .6 + R.noise(n, 260, 5) * .7
     ang = np.where(per > .4, ang, ang_bg)
-    face = np.zeros((n, n), np.uint8)
-    cv2.fillPoly(face, [cv2.convexHull(np.int32(lm))], 1)
-    detail = np.zeros((n, n), np.uint8)
-    from ..analyze import EYE, LIP_OUT
-    for ids in [LIP_OUT] + [e['top'] + e['bot'] + e['brow_up'] for e in EYE.values()]:
-        cv2.fillPoly(detail, [cv2.convexHull(np.int32(lm[ids]))], 1)
-    detail = cv2.dilate(detail, np.ones((13, 13), np.uint8))
-    r = np.random.default_rng(1)
     cv = R.canvas(p.tint(.62, .09)).copy()
     hgt = np.zeros((n, n), F)
     for rad, thr in ((30, .0), (15, .035), (8, .035), (4, .035), (2, .045)):
+        r = np.random.default_rng(rad)
         ref = R.blur(im, rad * .55)
         err = np.abs(R.blur(cv, 1) - ref).sum(-1)
         step = max(int(rad * .95), 3)
@@ -202,6 +321,7 @@ def gouache(c):
         pts = np.c_[gx.ravel(), gy.ravel()] + r.uniform(-step / 2, step / 2, (gx.size, 2))
         r.shuffle(pts)
         pts = np.clip(pts, 0, n - 1)
+        jit = np.c_[r.normal(0, .028, len(pts)), r.normal(0, .010, (len(pts), 3)), r.uniform(.3, 1, len(pts))]   # fixed per stroke, whatever the pose
         xi, yi = pts.astype(int).T
         ok = err[yi, xi] > thr * 3
         if rad <= 8:
@@ -210,7 +330,7 @@ def gouache(c):
             ok &= (face[yi, xi] > 0) | (m['hair'][yi, xi] > .3) | (err[yi, xi] > .28)
         if rad <= 2:
             ok &= detail[yi, xi] > 0
-        for px, py in pts[ok]:
+        for (px, py), jt in zip(pts[ok], jit[ok]):
             q, a0 = [(px, py)], None
             col = ref[int(py), int(px)]
             for _ in range(7 if rad > 2 else 4):
@@ -225,9 +345,9 @@ def gouache(c):
             if len(q) < 2:
                 q.append((q[0][0] + rad * .5, q[0][1]))
             q = np.int32(np.array(q) * 8)
-            col = col * (1 + r.normal(0, .028)) + r.normal(0, .010, 3)
+            col = col * (1 + jt[0]) + jt[1:4]
             cv2.polylines(cv, [q], False, col.tolist(), int(rad * 1.7), cv2.LINE_AA, 3)
-            cv2.polylines(hgt, [q], False, float(r.uniform(.3, 1)), int(rad * 1.7), cv2.LINE_AA, 3)
+            cv2.polylines(hgt, [q], False, float(jt[4]), int(rad * 1.7), cv2.LINE_AA, 3)
     # bristle relief
     br = R.noise(n, 3, 8, 2)
     nr = R.normals(R.blur(hgt, 1.2) * 1.6 + br * .10, .5)
@@ -237,7 +357,7 @@ def gouache(c):
 
 @style('riso', 'Risograph', 'Paint & print', 'Two spot inks, slightly misregistered, on uncoated stock.', 'photo')
 def riso(c):
-    im, m, lm = portrait(c.photo, 1.0, 20, 4, .03)
+    im, m, lm = portrait(c, 1.0, 20, 4, .03)
     n = 1024
     y, x = np.mgrid[0:n, 0:n].astype(F)
     L = K.rgb2lab(R.clamp(im))[..., 0].astype(F)
@@ -245,7 +365,7 @@ def riso(c):
     sk = R.clamp(m['skin'] + m['body'])
     a, b = np.percentile(L[per > .5], [3, 97])
     T = R.clamp((L - a) / (b - a))
-    T = feature_tone(R.blur(T, 1.2), lm, c.spec)
+    T = feature_tone(R.blur(T, 1.2), lm, c)
     pink = '#ff5f6d'
     teal = '#1d6f6b' if K.lch(c.spec.accents[0])[2] > 90 else '#2a4b9b'
     # plate 1 (warm): sun disc + skin mid-tones, plate 2 (cool): shadows, hair, clothes
@@ -269,7 +389,7 @@ def riso(c):
 
 @style('woodblock', 'Woodblock Print', 'Paint & print', 'Bokashi sky, rolling waves and brush-weight outlines on washi.')
 def woodblock(c):
-    f = Fig(c.spec, cy=490, s=172, round=.35, down=.95, blink=c.blink)
+    f = Fig(c.spec, cy=490, s=172, round=.35, down=.95, pose=c)
     p, s = f.pal, SVG()
     n, ln = 1024, '#26262e'
     y, x = np.mgrid[0:n, 0:n].astype(F)
@@ -298,18 +418,24 @@ def woodblock(c):
         nn = np.c_[-t[:, 1], t[:, 0]] * (w / 2 * th)[:, None]
         s.path([np.vstack([q + nn, (q - nn)[::-1]])], ln)
     for k, g, _ in ps:
-        if k in ('cheek', 'nose', 'eye', 'brow', 'mouth'):
+        if k in ('cheek', 'nose', 'eye', 'brow', *MOUTH):
+            if f.arm:
+                s.path(g, ln)
             continue
         s.path(g, cols[k])
         if k == 'torso':                                   # seigaiha pattern on the cloth
             with s.group(clip_path=s.clip(g)):
-                for r_ in range(9):
+                for r_ in range(9) if not f.arm else range(-16, -8):
                     for j in range(-1, 18):
                         q = (j * 66 + (r_ % 2) * 33, 830 + r_ * 24)
                         for rr in (30, 20, 10):
                             s.path(G.ellipse(*q, rr, a0=180, a1=360, n=18), '#39415f', stroke='#8794b8', stroke_width=2)
         for q in G.rings(g):
             contour(q)
+    if f.arm:
+        d = s.png()
+        im = R.over(sky, d[..., :3], d[..., 3])
+        return R.paper(1 - (1 - im) * (1 - .16 * R.clamp(grain * .5 + .2))[..., None], .012, 6, .8)
     for h in f.hair(.035, 108):
         with s.group(clip_path=s.clip(h)):
             for q in strands(f, 21, (.5, 1), 3):
@@ -330,9 +456,13 @@ def woodblock(c):
     s.path(G.taper(G.bezier(a, (a[0] + 34, b[1] - 6), (b[0] - 8, b[1] + 2)), 2, 4, 6), ln)
     s.path(G.taper(G.bezier((b[0] - 32, b[1] - 6), (b[0] - 38, b[1] + 6), (b[0] - 22, b[1] + 6)), 2, 2, 5), ln)
     mx, my, w = f.mouth()
-    s.path(grin(mx, my - 20, w * .74, 32, .3), '#fbf5e6', stroke=ln, stroke_width=4)
-    s.path(G.taper(arc(mx, my - 20, w * .80, 9), 3, 3, 7), '#a83a2c')
-    s.path(G.taper(arc(mx, my + 30, w * .30, 5), 1, 1, 5), ln)
+    if c.mouth:
+        draw_grin(s, f, mx, my - 20, w * .74, 36, dark='#5c2622', tongue='#c0533f', teeth='#fbf5e6', line='#a83a2c' if c.mouth != 'M' else ln, lw=5)
+    else:
+        s.path(f.lips(mx, my - 20, w * .74, 32, .3), '#fbf5e6', stroke=ln, stroke_width=4)
+        s.path(G.taper(arc(mx, my - 20, w * .80, 9), 3, 3, 7), '#a83a2c')
+    if not c.mouth:
+        s.path(G.taper(arc(mx, my + 30, w * .30, 5), 1, 1, 5), ln)
     s.rect(70, 90, 74, 176, '#f4ead0', stroke=ln, stroke_width=4)      # sprig cartouche + seal
     s.path(G.taper(G.bezier((104, 254), (112, 180), (106, 108)), 5, 2, 4), ln)
     for i, (yy, sd) in enumerate(((228, 1), (206, -1), (182, 1), (160, -1), (138, 1), (122, -1))):
@@ -350,7 +480,7 @@ def woodblock(c):
 
 @style('pencil', 'Coloured Pencil', 'Paint & print', 'Layered hatching on toothy paper, warm and unhurried.')
 def pencil(c):
-    f = Fig(c.spec, cy=470, s=180, round=.35, down=.93, blink=c.blink)
+    f = Fig(c.spec, cy=470, s=180, round=.35, down=.93, pose=c)
     p = f.pal
     n = 1024
     tooth = R.noise(n, 2.4, 3) * .6 + R.noise(n, 1.3, 4) * .5
@@ -385,10 +515,11 @@ def pencil(c):
     comb = (np.hypot(x - px, y - top[1]) * .9, np.arctan2(y - top[1] + 60, (x - px) * 1.2) * 215)
     for i, (k, g, col) in enumerate(visible(parts(f, .04, 105, mouth=(.92, 50)))):
         m = mask(g)
-        if k in ('eye', 'brow', 'nose', 'mouth'):
+        if k in ('eye', 'brow', 'nose', *MOUTH):
             continue
         if k == 'face':
-            m = m * (1 - mask(grin(f.mouth()[0], f.mouth()[1] - .11 * f.s, f.mouth()[2] * .92, 50, .22)))
+            if not f.arm:
+                m = m * (1 - mask(f.lips(f.mouth()[0], f.mouth()[1] - .11 * f.s, f.mouth()[2] * .92, 50, .22)))
             im = lay(im, m, K.tweak(p.skin, dL=.10), 58, .86, 11)
             im = lay(im, m, K.tweak(p.skin, dL=.07, H=68), 40, .30, 12)
             sd = R.blur(mask(np.vstack([f.at(-1.4, -1), f.at(-.6, -.6), f.at(-.62, .5), f.at(-.3, 1.2), f.at(.3, 1.55), f.at(.3, 2), f.at(-1.4, 2)])), 26) * m
@@ -407,6 +538,12 @@ def pencil(c):
             im = lay(im, m, K.tweak(col, dL=.05), 50 + i * 13, .78, 20 + i)
             im = lay(im, m, K.tweak(col, dL=-.05), 70 + i * 13, .30, 30 + i)
     s = SVG()
+    if f.arm:
+        for i, (k, g, _) in enumerate(parts(f)):
+            for q in G.rings(g):
+                s.line(G.wobble(G.resample(q, 120, True), 1.2, 6, i), p.skin_dd if k == 'nose' else K.tweak(p.hair, dL=.06), 4, opacity=.75, closed=True)
+        d = s.png()
+        return R.clamp(R.over(im, d[..., :3], d[..., 3]))
     for i, q in enumerate([f.face(), *f.hair(.035, 108)]):
         s.line(G.wobble(G.resample(q, 120, True), 1.4, 6, i), K.tweak(p.hair, dL=.06), 4, opacity=.75, closed=True)
     b = f.bust()
@@ -426,15 +563,17 @@ def pencil(c):
     nx, ny = f.at(0, .57)
     s.line(G.wobble(G.bezier((nx - 18, ny - 2), (nx, ny + 17), (nx + 20, ny - 4)), .8, 4, 2, False), p.skin_dd, 6)
     mx, my, w = f.mouth()
-    q = grin(mx, my - .11 * f.s, w * .92, 50, .22)
-    s.line(q, K.tweak(p.lips, dL=-.12), 6, closed=True)
+    if c.mouth:
+        draw_grin(s, f, mx, my - .11 * f.s, w * .92, 50, dark='#7a3a3a', line=K.tweak(p.lips, dL=-.12), lw=6)
+    else:
+        s.line(f.lips(mx, my - .11 * f.s, w * .92, 50, .22), K.tweak(p.lips, dL=-.12), 6, closed=True)
     d = s.png()
     return R.clamp(R.over(im, d[..., :3], d[..., 3] * R.clamp(.80 + tooth * .32)))
 
 
 @style('linocut', 'Linocut', 'Paint & print', 'One dark ink, chunky gouge marks radiating behind you.')
 def linocut(c):
-    f = Fig(c.spec, cy=480, s=182, round=.35, down=.93, blink=c.blink)
+    f = Fig(c.spec, cy=480, s=182, round=.35, down=.93, pose=c)
     n = 1024
     p = f.pal
     ink, cream = K.from_lch(.30, .06, 160) if 90 < K.lch(p.acc)[2] < 170 else '#1d2440', '#f3ead6'
@@ -449,6 +588,19 @@ def linocut(c):
     ps = parts(f, .04, 105, brow=1.35, mouth=(1.0, 56))
     D = {k: g for k, g, _ in ps}
     W = lambda g, w=9: s.path(g, '#000', stroke='#fff', stroke_width=w, stroke_linejoin='round')
+    if f.arm:
+        s = SVG()
+        s.rect(0, 0, n, n, '#000')
+        W(D['torso'], 14)
+        for i in range(34):
+            x0 = 110 + i * 14
+            s.path(G.taper(G.P((x0, 484 + 9 * (i % 3)), (x0 + 34, 500 + 9 * (i % 3))), 1, 2, 7), '#fff')
+        s.path(D['face'], '#fff')
+        s.path(D['nose'].buffer(1.5), '#000')
+        W(D['flapL'], 10)
+        blk = 1 - s.png()[..., 0]
+        blk = R.clamp((R.blur(R.warp(blk, R.noise(n, 9, 6, 2) * 1.5, R.noise(n, 9, 7, 2) * 1.5), 1.4) - .5) * 4 + .5)
+        return R.over(R.canvas(cream) * (1 + R.noise(n, 3, 2, 2)[..., None] * .012), ink, blk)
     W(D['torso'], 14)
     clip = s.clip(D['torso'])
     with s.group(clip_path=clip):                          # cloth texture
@@ -495,7 +647,12 @@ def linocut(c):
                 s.circle(q.x + 7, q.y - 8, 7, '#fff')
     x0, y0 = f.at(.0, .28)
     s.path(G.taper(G.bezier((x0 + 10, y0 - 34), (x0 + 42, y0 + 62), (x0 - 12, y0 + 60)), 2, 5, 11), '#000')
-    s.path(D['mouth'], '#fff', stroke='#000', stroke_width=13, stroke_linejoin='round')
+    if c.mouth:
+        s.path(D['mouth'], '#000', stroke='#000', stroke_width=4, stroke_linejoin='round')
+        if 'teeth' in D:
+            s.path(D['teeth'].buffer(-3), '#fff')
+    else:
+        s.path(D['mouth'], '#fff', stroke='#000', stroke_width=13, stroke_linejoin='round')
     for sx in (-1, 1):
         a, b = f.at(sx * .54, .78), f.at(sx * .60, 1.08)
         s.path(G.taper(G.bezier(a, (b[0] + sx * 12, (a[1] + b[1]) / 2), b), 2, 2, 9), '#000')
@@ -514,7 +671,7 @@ def linocut(c):
 
 @style('screenprint', 'Screenprint Poster', 'Paint & print', 'Your photo cut into five flat inks with smooth stencil edges.', 'photo')
 def screenprint(c):
-    im, m, lm = portrait(c.photo, 1.04, 26, 5, .03)
+    im, m, lm = portrait(c, 1.04, 26, 5, .03)
     n = 1024
     p = Fig(c.spec).pal
     per, sk = R.clamp(m['person']), R.clamp(m['skin'] + m['body'])
@@ -529,7 +686,7 @@ def screenprint(c):
     L0 = L
     q = L[(sk > .5) & (hull == 0)]
     t = np.percentile(q, [2, 14, 46, 84]) if len(q) > 500 else [.3, .5, .65, .8]
-    ft = feature_tone(np.full((n, n), -1.0), lm, c.spec)         # crisp eyes, brows and lips
+    ft = feature_tone(np.full((n, n), -1.0), lm, c)         # crisp eyes, brows and lips
     rng_ = (np.percentile(q, 1) - .06, np.percentile(q, 97)) if len(q) > 500 else (.2, .9)
     L = np.where(ft > -.5, rng_[0] + np.clip(ft, 0, 1) * (rng_[1] - rng_[0]), L)
     inks = [K.from_lch(.24, .05, 265), K.from_lch(.46, .09, 230), K.from_lch(.66, .15, 38), K.from_lch(.80, .11, 68), '#fbeed3']
@@ -555,7 +712,11 @@ def screenprint(c):
     lip = np.zeros((n, n), np.uint8)
     from ..analyze import LIP_IN
     cv2.fillPoly(lip, [np.int32(lm[LIP_IN])], 1)
-    if c.spec.mouth['teeth']:
+    if c.mouth and not c.arm:
+        teeth = viseme(c.mouth, *lip_box(lm))[1]
+        if teeth is not None:
+            out = R.over(out, '#fffaf0', edge(mask(teeth) > .5))
+    elif c.spec.mouth['teeth'] and not c.arm:
         out = R.over(out, '#fffaf0', edge(lip > 0))
     im = 1 - (1 - out) * (1 - R.clamp(R.noise(n, 2.2, 3) - 1.7) * .35)[..., None]
     fr = R.clamp(np.minimum.reduce([x, y, n - x, n - y]) - 38)
@@ -564,7 +725,7 @@ def screenprint(c):
 
 @style('engraving', 'Banknote Engraving', 'Paint & print', 'Swelling guilloche lines carry all the shading, like currency.', 'photo')
 def engraving(c):
-    im, m, lm = portrait(c.photo, 1.0, 26, 3, .05)
+    im, m, lm = portrait(c, 1.0, 26, 3, .05)
     n = 1024
     k = 2
     N = n * k
@@ -574,7 +735,7 @@ def engraving(c):
     T = R.clamp((L - a) / (b - a)) ** .85
     sk = R.clamp(m['skin'] + m['body'])
     T = T * (1 - sk) + sk * R.clamp(T * 1.0 + .0) * .93
-    T = feature_tone(T, lm, c.spec)
+    T = feature_tone(T, lm, c)
     y, x = np.mgrid[0:N, 0:N].astype(F) / k
     up = lambda q: cv2.resize(q.astype(F), (N, N), interpolation=cv2.INTER_CUBIC)
     zx = np.zeros((n, n), F)                               # relief bends the lines around the head

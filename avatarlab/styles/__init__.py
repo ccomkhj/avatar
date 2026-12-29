@@ -11,6 +11,9 @@ class Ctx:
     spec: object
     photo: object = None
     blink: bool = False
+    mouth: str | None = None     # None = resting smile, else a key of figure.VISEMES
+    arm: bool = False            # draw only the pointing arm (see arms.py)
+    hide: str | None = None      # 'L' / 'R': leave out that arm, because it is pointing
 
 
 @dataclass

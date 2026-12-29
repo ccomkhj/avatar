@@ -1,14 +1,39 @@
 # avatarlab
 
-Turns one portrait photo into 45 different 2D avatars, on your own machine. No LLM, no image generator, no API.
+Turns one portrait photo into 45 different 2D avatars, on your own machine. Every one of them blinks, talks and points. No LLM, no image generator, no API.
 
 ```bash
 pip install -e .
-python3 -m avatarlab portrait.jpg -o out/me --animate --circle
+python3 -m avatarlab portrait.jpg -o out/me --circle
 open out/me/index.html
 ```
 
-The page shows every avatar large, as a circle, in a chat bubble and at small sizes, and lets you shortlist the ones you like.
+The page shows every avatar alive. Press **Talk** to hear a sample voice, use your own recording, aim the arm, and shortlist the ones you like.
+
+## Make one speak
+
+```bash
+python3 -m avatarlab dub out/me soft-flat voice.mp3 -o talk.mp4 --point right@1.5-3
+```
+
+This needs `ffmpeg`. Any audio or video file works as the voice, in any language. `--point` can be repeated; the ways are `left`, `upleft`, `up`, `upright` and `right`. Use `.webm` for a WebM file.
+
+The mouth follows the loudness and colour of the sound, not the words. It has six shapes (closed, teeth, wide, open, round, small round). On voices it was not tuned on, it picks the right vowel shape 77 % of the time, measured on synthetic speech.
+
+On your own web page, copy `out/me/avatar.js` and the avatar's three files from `out/me/rig/`:
+
+```html
+<canvas id="me"></canvas>
+<script src="avatar.js"></script>
+<script>
+Avatar.load(document.getElementById('me'), 'rig/soft-flat.json').then(a => {   // blinks by itself
+  a.canvas.onclick = () => a.say('voice.mp3');   // sound and lips; browsers need a click first
+  a.point('right');                              // a.rest() lowers the arm
+  // a.speak('Hello!') moves the lips to text without sound
+  // a.setMouth('A') lets you drive it: rest M S E A O U
+});
+</script>
+```
 
 ## Install
 
@@ -23,13 +48,14 @@ The first run downloads two small face models from Google's MediaPipe model stor
 | `-o DIR` | Where to write the results |
 | `--styles soft-flat,vinyl` | Only these styles |
 | `--size 1024` | Image size in pixels |
-| `--animate` | Also write a blinking version (`.webp`) |
+| `--animate` | Also write a looping `.webp` that blinks, talks and points |
+| `--still` | Pictures only: no moving parts, no page (faster) |
 | `--circle` | Also write a transparent circular crop |
 | `--draft` | Faster, rougher 3D |
 | `-j N` | Number of parallel jobs |
 | `--list` | List the styles |
 
-Every style gives a PNG; the pure vector styles also give an SVG. A full build at 1024 px takes a few minutes on four cores, nearly all of it in the 3D styles.
+Every style gives a PNG; the pure vector styles also give an SVG. The moving version is 768 px. A full build takes roughly ten minutes on four cores, nearly all of it in the 3D styles; `--still` or `--draft` is much quicker.
 
 From Python:
 
@@ -49,13 +75,13 @@ Not drawn yet: glasses, beards, hats, jewellery. Clothes are simplified to a col
 
 ## Styles
 
-† Painted from the photo itself, so these sit closest to the real face and don't blink.
+† Uses the photo's own light and shade, so these sit closest to the real face. Their moving eyes and mouth are drawn.
 
 | # | Style | id | What it is |
 |---|---|---|---|
 | 1 | Soft Flat | `soft-flat` | Calm flat shapes, one light source. The safe everyday avatar. |
 | 2 | Glossy Toy | `toy-gloss` | Rounded 3D-emoji feel: soft gradients, big friendly eyes. |
-| 3 | Quiet Silhouette | `faceless` | No facial features at all: hair, ears and collar do the talking. |
+| 3 | Quiet Silhouette | `faceless` | Barely-there features, tone on tone: hair, ears and collar do the talking. |
 | 4 | Nordic Storybook | `storybook` | Dot eyes, rosy cheeks and printed grain, like a picture-book page. |
 | 5 | Ink Doodle | `ink-doodle` | Loose black pen on white with one spot colour. Great in documents. |
 | 6 | Bauhaus Blocks | `bauhaus` | You, reduced to circles, quarters and bars. Reads like a logo. |
@@ -81,7 +107,7 @@ Not drawn yet: glasses, beards, hats, jewellery. Clothes are simplified to a col
 | 26 | Iced Biscuit | `icing` | Royal icing flooded onto a baked biscuit. Looks edible. |
 | 27 | Enamel Pin | `enamel-pin` | Hard enamel in polished gold cloisons. The one people ask about. |
 | 28 | Watercolour | `watercolour` | Loose washes, blooms and darkened edges over a pencil sketch. |
-| 29 | Painted Portrait | `gouache` | Painted stroke by stroke from the photo, coarse brush first. † |
+| 29 | Painted Portrait | `gouache` | A drawn portrait repainted stroke by stroke, coarse brush first. |
 | 30 | Risograph | `riso` | Two spot inks, slightly misregistered, on uncoated stock. † |
 | 31 | Woodblock Print | `woodblock` | Bokashi sky, rolling waves and brush-weight outlines on washi. |
 | 32 | Coloured Pencil | `pencil` | Layered hatching on toothy paper, warm and unhurried. |
@@ -92,7 +118,7 @@ Not drawn yet: glasses, beards, hats, jewellery. Clothes are simplified to a col
 | 37 | Low-Poly Facets | `low-poly` | The 478-point face mesh, folded into soft triangular facets. † |
 | 38 | Neon Sign | `neon` | Bent-glass tubing glowing on a brick wall. |
 | 39 | Single Line | `one-line` | One continuous stroke, never lifting the pen. |
-| 40 | Topographic | `topographic` | Your real facial relief as stacked elevation contours. † |
+| 40 | Topographic | `topographic` | Your facial relief as stacked elevation contours. |
 | 41 | Confetti Dots | `confetti` | Packed circles, small where detail matters. Stand back and it smiles. |
 | 42 | Cosy Bear Hood | `bear-hood` | You in a plush bear onesie. Peak comfort. |
 | 43 | Garden Sprite | `leaf-sprite` | Grown from the plants in your background: leafy hair in your own hairstyle. |
@@ -105,23 +131,31 @@ Not drawn yet: glasses, beards, hats, jewellery. Clothes are simplified to a col
 2. **Describe** (`FaceSpec`). About twenty numbers and outlines, saved as `spec.json`. This is the only thing most styles see.
 3. **Restage** (`figure.py`). The measured face is moved onto each style's own head shape, so your fringe and smile survive on a doll, a robot or a potted plant.
 4. **Draw** (`styles/`). Vector shapes, a small 3D renderer (`sdf.py`), or simulated materials such as thread, glass, enamel and ink.
+5. **Move** (`rig.py`). Each style is drawn again with closed eyes and six mouth shapes; only the parts that changed are kept. The pointing arm (`arms.py`) is made in the same material. `play.py` and `player/avatar.js` put the pieces together.
 
 ## Add a style
 
 ```python
 from avatarlab.styles import style
-from avatarlab.figure import Fig
+from avatarlab.figure import Fig, draw_grin
 from avatarlab.svg import SVG
 
 @style('my-style', 'My Style', 'Clean characters', 'One line about it.')
 def my_style(c):
-    f, s = Fig(c.spec, blink=c.blink), SVG()
+    f, s = Fig(c.spec, pose=c), SVG()
     s.rect(0, 0, 1024, 1024, f.pal.tint(.9, .05))
     s.path(f.face(), f.pal.skin)
     for lock in f.hair():
         s.path(lock, f.pal.hair)
+    for k in 'LR':
+        x, y, *_ = f.eye(k)
+        s.ell(x, y, 16, 3 if c.blink else 20, f.pal.ink)
+    x, y, w = f.mouth()
+    draw_grin(s, f, x, y, w, 40)                  # follows c.mouth by itself
     return s
 ```
+
+Then give it an arm in `sprite()` in `arms.py`; `flat(p)` is a plain one.
 
 Put it in one of the files in `avatarlab/styles/` (a new file also needs its name in `load()` there). The tests pick it up automatically.
 

@@ -2,10 +2,10 @@
 import cv2
 import numpy as np
 from . import style
-from .craft import parts, visible
-from .paint import portrait, feature_tone
+from .craft import parts, MOUTH
+from .paint import portrait, lip_box
 from .. import color as K, geom as G, raster as R
-from ..figure import Fig, draw_brows, draw_grin, arc, grin, strands, shine
+from ..figure import Fig, draw_grin, arc, strands, shine, inside, viseme, VISEMES
 from ..svg import SVG, mask
 
 F = np.float32
@@ -69,7 +69,10 @@ def pixel(c):
             im[ey + 4, x0 - 1:x0 + 3] = np.where(np.arange(4) < 2, im[ey + 4, x0 - 1:x0 + 3], 9)
             im[ey + 4, x0 - 1:x0 + 1] = 2
     im[ey + 3, cx - 1:cx + 1] = 3
-    if c.spec.mouth['smile'] > .2:
+    if c.mouth:                                            # rows of (half width, palette index)
+        for i, (hw, q) in enumerate(dict(M=[(2, 12)], S=[(2, 8)], E=[(2, 8), (2, 12)], A=[(2, 8), (2, 12), (1, 12)], O=[(1, 12), (1, 12)], U=[(1, 12)])[c.mouth]):
+            im[ey + 5 + i, cx - hw:cx + hw] = q
+    elif c.spec.mouth['smile'] > .2:
         im[ey + 5, cx - 3:cx + 3] = 8
         im[ey + 6, cx - 2:cx + 2] = 12
         im[ey + 5, [cx - 4, cx + 3]] = 1
@@ -86,7 +89,7 @@ def pixel(c):
 @style('low-poly', 'Low-Poly Facets', 'Digital & abstract', 'The 478-point face mesh, folded into soft triangular facets.', 'photo')
 def low_poly(c):
     from scipy.spatial import Delaunay
-    im, m, lm = portrait(c.photo, 1.02, 14, 4, .04)
+    im, m, lm = portrait(c, 1.02, 14, 4, .04)
     n = 1024
     p = Fig(c.spec).pal
     r = np.random.default_rng(3)
@@ -104,12 +107,12 @@ def low_poly(c):
     ids = set(OVAL) | set(LIP_OUT) | set(LIP_IN) | {1, 2, 4, 5, 6, 98, 327, 168, 9, 8, 151, 50, 280, 117, 346, 205, 425, 199, 175, 200, 104, 333, 101, 330, 36, 266, 187, 411, 214, 434, 48, 278, 197, 195, 122, 351}
     for e in EYE.values():
         ids |= {e['out'], e['inn'], *e['top'][1::2], *e['bot'][1::2], *e['brow_up'], *e['brow_lo']}
-    pts = [lm[sorted(ids)]]
+    pts = [] if c.arm else [lm[sorted(ids)]]
     for mm, k in ((m['person'], 46), (m['hair'], 34), (m['cloth'], 26), (m['skin'], 20)):
         cs, _ = cv2.findContours((mm > .5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         for q in cs:
             if len(q) > 120:
-                q = G.smooth(q.reshape(-1, 2), 4)
+                q = G.smooth(q.reshape(-1, 2), 1.5 if c.arm else 4)
                 pts.append(G.resample(q, k, True))
     rnd = r.uniform(0, n, (900, 2))
     inside = m['hair'][rnd[:, 1].astype(int), rnd[:, 0].astype(int)] > .5
@@ -142,21 +145,35 @@ def low_poly(c):
         v[0] += .018 * np.sin(cen[0] * .021 + cen[1] * .034) + .020 * (1 - cen[1] / n)
         h = K.rgb2hex(K.lab2rgb(v))
         s.path(q, h, stroke=h, stroke_width=1.2, stroke_linejoin='round')
+    if c.arm:
+        return s
     u = abs(lm[454, 0] - lm[234, 0]) / 2                   # facetted eyes, brows and teeth
     for e in EYE.values():
         ring = lm[[e['out'], *e['top'][1::2], e['inn'], *e['bot'][::-1][1::2]]]
         cen = ring.mean(0)
         ring = cen + (ring - cen) * [1.06, 1.45]
-        s.path(ring, '#f6efe8')
-        ix, iy = lm[e['iris']]
-        with s.group(clip_path=s.clip(ring)):
-            s.path(G.ellipse(ix, iy, u * .085, n=7), '#2a1d1c')
-            s.path(G.ellipse(ix + u * .03, iy - u * .03, u * .026, n=3), '#ffffff')
-        s.line(ring[:len(e['top'][1::2]) + 2], '#2a1d1c', u * .026)
+        if c.blink:
+            r_ = np.ptp(ring[:, 0]) / 2
+            s.path(cen + (ring - cen) * [1.12, 1.25], p.skin_d)
+            s.line(G.P(cen - [r_, -r_ * .06], cen - [r_ * .4, r_ * .16], cen + [r_ * .4, -r_ * .16], cen + [r_, r_ * .06]), '#2a1d1c', u * .034)
+        else:
+            s.path(ring, '#f6efe8')
+            ix, iy = lm[e['iris']]
+            with s.group(clip_path=s.clip(ring)):
+                s.path(G.ellipse(ix, iy, u * .085, n=7), '#2a1d1c')
+                s.path(G.ellipse(ix + u * .03, iy - u * .03, u * .026, n=3), '#ffffff')
+            s.line(ring[:len(e['top'][1::2]) + 2], '#2a1d1c', u * .026)
         up, lo = lm[e['brow_up']], lm[e['brow_lo']]
         for a, b, cc, dL in ((up[:3], lo[:3], None, 0), (up[2:], lo[2:], None, .05)):
             s.path(np.vstack([a, b[::-1]]), K.tweak(p.brow, dL=dL))
-    if c.spec.mouth['teeth']:
+    if c.mouth:                                            # same shapes, cut into a few straight edges
+        g, teeth, tongue = viseme(c.mouth, *lip_box(lm))
+        few = lambda q, k: G.resample(q, k, True)
+        s.path(few(g, 12), '#5e2830', stroke=c.spec.lips, stroke_width=u * .045, stroke_linejoin='round')
+        for q, col in ((tongue, '#c9645f'), (teeth, '#fffaf2')):
+            if q is not None:
+                s.path(few(q, 9), col)
+    elif c.spec.mouth['teeth']:
         t = lm[LIP_IN]
         s.path(t, '#fffaf2')
         s.path(np.vstack([t[:6], t[5:6] + [0, 5]]), '#efe5dc')
@@ -165,7 +182,7 @@ def low_poly(c):
 
 @style('neon', 'Neon Sign', 'Digital & abstract', 'Bent-glass tubing glowing on a brick wall.')
 def neon(c):
-    f = Fig(c.spec, cy=478, s=186, round=.35, down=.93, blink=c.blink)
+    f = Fig(c.spec, cy=478, s=186, round=.35, down=.93, pose=c)
     n = 1024
     y, x = np.mgrid[0:n, 0:n].astype(F)
     bw, bh = 128, 52
@@ -179,6 +196,9 @@ def neon(c):
     wall = R.canvas('#5a3f4a') * (.78 + .34 * rnd)[..., None] * (1 - mort * .45)[..., None] * df[..., None]
     warm, cool, white, acc = '#ff5a8a', '#38d6ff', '#fff1c9', K.from_lch(.86, .20, K.lch(f.pal.acc)[2])
     b = f.bust(drop=.40, width=1.75)
+    if f.arm:
+        from ..arms import neon_arm
+        return neon_arm(warm, cool)
     T = []
     jaw = f.face(temples=False)
     lo = jaw[(jaw[:, 1] > f.at(0, .35)[1])]
@@ -202,7 +222,7 @@ def neon(c):
     nx, ny = f.at(0, .34)
     T.append((G.bezier((nx + 6, ny - 34), (nx - 34, ny + 56), (nx + 16, ny + 52)), warm))
     mx, my, w = f.mouth()
-    g = grin(mx, my - 22, w * .95, 50, .20)
+    g = f.lips(mx, my - 22, w * .95, 50, .20)
     T.append((np.vstack([g, g[:1]]), white))
     tor = b['torso']
     half = len(tor) // 2
@@ -231,7 +251,7 @@ def neon(c):
 
 @style('one-line', 'Single Line', 'Digital & abstract', 'One continuous stroke, never lifting the pen.')
 def one_line(c):
-    f = Fig(c.spec, cy=458, s=186, round=.3, down=.95, blink=c.blink)
+    f = Fig(c.spec, cy=458, s=186, round=.3, down=.95, pose=c)
     p = f.pal
     ink = '#23202a'
     at = f.at
@@ -264,6 +284,10 @@ def one_line(c):
     X = lambda u, v: np.array([512 + u * s_, n0 + v * s_])
     mx, my, w = f.mouth()
     y0 = my - 18
+    mw, ma, mb = w, 30, 104                                # half width, dip of the upper and lower lip
+    if c.mouth:
+        a, b_ = VISEMES[c.mouth][:2]
+        mw, ma, mb = w * a * 1.05, 14 - 44 * b_, 26 + 118 * b_
     loopy = lambda x, y, r, d=1, a0=0, turns=1.15: np.c_[x + r * np.cos(np.linspace(a0, a0 + d * turns * 2 * np.pi, 40)), y + r * np.sin(np.linspace(a0, a0 + d * turns * 2 * np.pi, 40))]
     ex, ey, *_ = f.eye('L', -.02)
     rx, ry, *_ = f.eye('R', -.02)
@@ -282,11 +306,12 @@ def one_line(c):
     route += [jawseg(6, -6, 4), inner[4:-4:5]]
     eo, ei = (ex - 34, ey + 8), (ex + 32, ey + 6)
     ro, ri = (rx + 34, ry + 8), (rx - 32, ry + 6)
-    route += [bl[::6], G.bezier(bl[-1] + [10, 12], (ex + 6, ey - 34), (ex - 44, ey - 8), n=7), G.bezier(eo, (ex, ey - 30), ei, n=10),
+    lid = 42 if c.blink else -30
+    route += [bl[::6], G.bezier(bl[-1] + [10, 12], (ex + 6, ey - 34), (ex - 44, ey - 8), n=7), G.bezier(eo, (ex, ey + lid), ei, n=10),
               G.bezier(at(-.10, .12), at(-.06, .30), at(-.17, .58), n=8), G.bezier(at(-.08, .70), at(.12, .70), at(.12, .56), n=8),
               G.bezier(at(.09, .30), at(.07, .0), br[-1] - [6, -10], n=7), br[::-1][::6], G.bezier(br[0] + [-4, 12], (rx + 8, ry - 34), (rx - 42, ry - 6), n=7),
-              G.bezier(ri, (rx, ry - 30), ro, n=10), G.bezier(at(.84, .30), at(.90, .62), (mx + w * 1.12, y0 - 14), n=9), G.bezier((mx + w, y0), (mx, y0 + 30), (mx - w, y0), n=16),
-              G.bezier((mx - w * .8, y0 + 26), (mx, y0 + 104), (mx + w * .95, y0 + 6), n=18), G.bezier((mx + w * 1.1, y0 - 6), at(.92, .9), jawseg(38, 38, 2)[0], n=8),
+              G.bezier(ri, (rx, ry + lid), ro, n=10), G.bezier(at(.84, .30), at(.90, .62), (mx + mw * 1.12, y0 - 14), n=9), G.bezier((mx + mw, y0), (mx, y0 + ma), (mx - mw, y0), n=16),
+              G.bezier((mx - mw * .8, y0 + 26 * min(mb / 104, 1)), (mx, y0 + mb), (mx + mw * .95, y0 + 6), n=18), G.bezier((mx + mw * 1.1, y0 - 6), at(.92, .9), jawseg(38, 38, 2)[0], n=8),
               jawseg(44, 122, 24), G.bezier(X(-.35, -.02), X(-.1, .20), X(.36, .06), n=10), G.bezier(X(.52, .02), X(.50, .30), X(.18, .72), n=8), G.bezier(X(.30, .90), X(.74, .72), X(.62, .28), n=8),
               G.bezier(X(.66, .10), X(.80, .22), X(.86, .46), n=7), G.bezier(X(1.0, .54), X(1.9, .85), X(2.3, 1.2), n=12), np.array([[1050, 1010]])]
     pts = np.vstack(route)
@@ -300,16 +325,12 @@ def one_line(c):
     return s
 
 
-@style('topographic', 'Topographic', 'Digital & abstract', 'Your real facial relief as stacked elevation contours.', 'photo')
+@style('topographic', 'Topographic', 'Digital & abstract', 'Your facial relief as stacked elevation contours.')
 def topographic(c):
-    from scipy.interpolate import RBFInterpolator
-    f = Fig(c.spec, cy=480, s=196, round=.0)
+    f = Fig(c.spec, cy=480, s=196, round=.0, pose=c)
     p = f.pal
     n = 1024
-    lm = (c.photo.lm - [c.photo.k[2], c.photo.k[3]]) / c.photo.k[1]
     # relief: inflated silhouettes + features measured from the face
-    k = 256
-    g = (np.mgrid[0:k, 0:k][::-1].reshape(2, -1).T + .5) * n / k
     fig = {}
     face = G.poly(f.face())
     for nm, q in (('face', face), ('hair', None if not c.spec.hair else G.poly(np.vstack(f.hair(.04)[0:1])))):
@@ -318,12 +339,19 @@ def topographic(c):
     body = mask(G.poly(b['torso']).union(G.poly(b['neck'])))
     head = R.clamp(fig['face'] + fig['hair'])
     y, x = np.mgrid[0:n, 0:n].astype(F)
+    if f.arm:
+        ps = {k: mask(g_) for k, g_, _ in parts(f)}
+        body, fig = np.maximum(ps['torso'], ps['flapL']), dict(face=ps['face'], hair=ps['face'] * 0)
     H = R.blur(R.dome(R.clamp(body), 150), 12) * .55
+    if f.arm:
+        H, head = R.blur(R.dome(body, 60), 6) * 1.6 + R.blur(ps['flapL'], 4) * 16, body * 0
+        H = np.maximum(H, (R.blur(R.dome(ps['face'], 46), 4) * 2.2 + 118) * ps['face'] - ps['nose'] * 14)
     H = np.maximum(H, R.blur(R.dome(head, 210), 9) * 1.0 + head * 70)
     H = H + R.blur(fig['hair'], 6) * 32
     u = f.s
     bump = lambda cx, cy, sx, sy, a: a * np.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2))
     nx, ny = f.at(0, .46)
+    H0 = H.copy()
     H += bump(nx, ny, .15 * u, .15 * u, 62) + bump(nx, f.at(0, .12)[1], .09 * u, .34 * u, 34)
     for sx in (-1, 1):
         H += bump(*f.at(sx * .56, .58), .24 * u, .20 * u, 26)
@@ -331,10 +359,10 @@ def topographic(c):
         H += bump(*f.at(sx * .48, -.28), .27 * u, .07 * u, 26)
     mx, my, w = f.mouth()
     H += bump(mx, f.at(0, 1.38)[1], .22 * u, .15 * u, 26)
-    lip = R.blur(mask(grin(mx, my - 26, w * 1.12, 66, .24)), 7)
+    lip = R.blur(mask(f.lips(mx, my - 26, w * 1.12, 66, .24)), 7)
     H -= lip * 20
-    H = R.blur(H, 2.0)
-    lo, hi = 0, float(H.max())
+    H = R.blur(H0 if f.arm else H, 2.0)
+    hi = 262.0 if f.arm else float(H.max())
     L = 24
     q = H / hi * L
     lev = np.floor(q)
@@ -362,20 +390,25 @@ def topographic(c):
     im = R.over(im, K.from_lch(.30, .06, 262), ln * .42)
     grid = np.maximum(R.clamp(1.1 - np.abs((x % 128) - 64)), R.clamp(1.1 - np.abs((y % 128) - 64))) * (q < .5)
     im = R.over(im, '#ffffff', grid * .5)
+    if f.arm:
+        return R.clamp(R.over(im, '#1c2440', ps['nose'] * .8))
     s = SVG()
     for kk in 'LR':
         ex, ey, *_ = f.eye(kk)
         s.line(arc(ex, ey, 25, -10), '#1c2440', 10) if c.blink else s.ell(ex, ey, 14, 18, '#1c2440')
         q_, t_ = f.brow(kk, .02)
         s.path(G.taper(q_, t_ * .5, t_ * .8, t_), '#1c2440')
-    s.path(grin(mx, my - 20, w * .92, 48, .22), '#ffffff', stroke='#1c2440', stroke_width=5, stroke_linejoin='round')
+    if c.mouth:
+        draw_grin(s, f, mx, my - 20, w * .92, 48, dark='#1c2440', teeth='#ffffff', tongue='#c9645f', line='#1c2440', lw=5)
+    else:
+        s.path(f.lips(mx, my - 20, w * .92, 48, .22), '#ffffff', stroke='#1c2440', stroke_width=5, stroke_linejoin='round')
     d = s.png()
     return R.clamp(R.over(im, d[..., :3], d[..., 3]))
 
 
 @style('confetti', 'Confetti Dots', 'Digital & abstract', 'Packed circles, small where detail matters. Stand back and it smiles.')
 def confetti(c):
-    f = Fig(c.spec, cy=478, s=192, round=.4, down=.92, blink=c.blink)
+    f = Fig(c.spec, cy=478, s=192, round=.4, down=.92, pose=c)
     p = f.pal
     n = 1024
     s = SVG()
@@ -392,7 +425,6 @@ def confetti(c):
     e[:-1] |= lab[1:] != lab[:-1]
     e[:, :-1] |= lab[:, 1:] != lab[:, :-1]
     d = edt(~e).astype(F)
-    r = np.random.default_rng(6)
     out = SVG()
     out.rect(0, 0, n, n, K.from_lch(.965, .012, 85))
     for k, g, col in ps:                                   # quiet under-colour keeps the silhouette whole
@@ -402,11 +434,11 @@ def confetti(c):
     free = d.copy()                                        # room left at each pixel
     yy, xx = np.mgrid[0:n, 0:n].astype(F)
     rmax = np.where(lab == 0, 27, 17).astype(F)
-    small = np.isin(lab, [i + 1 for i, q in enumerate(ps) if q[0] in ('eye', 'brow', 'nose', 'mouth')])
+    small = np.isin(lab, [i + 1 for i, q in enumerate(ps) if q[0] in ('eye', 'brow', 'nose', *MOUTH)])
     def place(px, py, rad, h):
         out.circle(px, py, rad - .8, h)
         np.minimum(free, np.hypot(xx - px, yy - py) - rad, out=free)
-    for k in 'LR':                                         # features first, so they always read
+    for k in '' if f.arm else 'LR':                        # features first, so they always read
         ex, ey, *_ = f.eye(k)
         if c.blink:
             for q in G.resample(arc(ex, ey, 26, -10), 5):
@@ -417,12 +449,27 @@ def confetti(c):
         for q in G.resample(f.brow(k, .05)[0], 7):
             place(*q, 7.8, p.brow)
     mx, my, w = f.mouth()
-    for q in G.resample(arc(mx, my - 24, w * .92, 11), 10):
-        place(*q, 9.5, '#ffffff')
-    for q in G.resample(arc(mx, my - 4, w * .86, 31), 12):
-        place(*q, 8.2, '#a63d47')
+    if c.mouth:
+        g, teeth, _ = viseme(c.mouth, mx, my - 26, w * .95, 54)
+        if c.mouth == 'M':
+            for q in G.resample(arc(mx, my - 6, w * .55, 7), 7):
+                place(*q, 7.2, '#a63d47')
+        else:
+            out.path(g, inside(f.pal, '#5e2830'))
+            np.minimum(free, edt(mask(g) < .5) - 5, out=free)
+            for q in G.resample(g, max(int(G.length(g, True) / 14.5), 8), True):
+                place(*q, 7.4, '#a63d47')
+            if teeth is not None:
+                a, b_ = teeth[:, 0].min() + 14, teeth[:, 0].max() - 14
+                for i in range(6):
+                    place(a + (b_ - a) * i / 5, teeth[:, 1].min() + 13, 7.6, '#ffffff')
+    elif not f.arm:
+        for q in G.resample(arc(mx, my - 24, w * .92, 11), 10):
+            place(*q, 9.5, '#ffffff')
+        for q in G.resample(arc(mx, my - 4, w * .86, 31), 12):
+            place(*q, 8.2, '#a63d47')
     for rad in (27, 21, 17, 13, 10, 7.5, 5.5, 4.0):
-        pts = r.uniform(0, n, (int(5200 * (12 / rad) ** 1.3), 2))
+        pts = np.random.default_rng(int(rad * 10)).uniform(0, n, (int(5200 * (12 / rad) ** 1.3), 2))
         ok = (free[pts[:, 1].astype(int), pts[:, 0].astype(int)] >= rad) & (rmax[pts[:, 1].astype(int), pts[:, 0].astype(int)] >= rad)
         for px, py in pts[ok]:
             ix, iy = int(px), int(py)
@@ -430,6 +477,7 @@ def confetti(c):
                 continue
             col = K.rgb2lab(ref[iy, ix])
             sm = small[iy, ix]
+            r = np.random.default_rng((ix, iy))            # by place: dots away from a moving part stay put
             col = col + np.r_[r.normal(0, .012 if sm else .032), r.normal(0, .004 if sm else .016, 2)]
             if lab[iy, ix] == 0:
                 col = col + np.r_[0, r.normal(0, .012, 2)]
