@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+# Models are downloaded on first run
+avatarlab/models/
+# Never commit people's photos or anything derived from them
+input/
+out/
+*.jpg
+*.jpeg
+*.heic

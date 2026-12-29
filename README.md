@@ -1,0 +1,135 @@
+# avatarlab
+
+Turns one portrait photo into 45 different 2D avatars, on your own machine. No LLM, no image generator, no API.
+
+```bash
+pip install -e .
+python3 -m avatarlab portrait.jpg -o out/me --animate --circle
+open out/me/index.html
+```
+
+The page shows every avatar large, as a circle, in a chat bubble and at small sizes, and lets you shortlist the ones you like.
+
+## Install
+
+Python 3.10 or newer. On Linux, MediaPipe also needs two system libraries: `apt-get install libegl1 libgles2`.
+
+The first run downloads two small face models from Google's MediaPipe model store. After that it works offline. Your photo is never uploaded.
+
+## Use
+
+| Option | Meaning |
+|---|---|
+| `-o DIR` | Where to write the results |
+| `--styles soft-flat,vinyl` | Only these styles |
+| `--size 1024` | Image size in pixels |
+| `--animate` | Also write a blinking version (`.webp`) |
+| `--circle` | Also write a transparent circular crop |
+| `--draft` | Faster, rougher 3D |
+| `-j N` | Number of parallel jobs |
+| `--list` | List the styles |
+
+Every style gives a PNG; the pure vector styles also give an SVG. A full build at 1024 px takes a few minutes on four cores, nearly all of it in the 3D styles.
+
+From Python:
+
+```python
+from avatarlab import analyze, load
+from avatarlab.styles import Ctx
+
+spec, photo = analyze('portrait.jpg')
+image, svg = load()['soft-flat'].render(Ctx(spec, photo), 1024)
+```
+
+## Photos that work
+
+One person, facing the camera, hair visible, even light. The tool warns when something covers the hair or face, or when the head is turned.
+
+Not drawn yet: glasses, beards, hats, jewellery. Clothes are simplified to a collar, crew neck or V-neck in the measured colour.
+
+## Styles
+
+† Painted from the photo itself, so these sit closest to the real face and don't blink.
+
+| # | Style | id | What it is |
+|---|---|---|---|
+| 1 | Soft Flat | `soft-flat` | Calm flat shapes, one light source. The safe everyday avatar. |
+| 2 | Glossy Toy | `toy-gloss` | Rounded 3D-emoji feel: soft gradients, big friendly eyes. |
+| 3 | Quiet Silhouette | `faceless` | No facial features at all: hair, ears and collar do the talking. |
+| 4 | Nordic Storybook | `storybook` | Dot eyes, rosy cheeks and printed grain, like a picture-book page. |
+| 5 | Ink Doodle | `ink-doodle` | Loose black pen on white with one spot colour. Great in documents. |
+| 6 | Bauhaus Blocks | `bauhaus` | You, reduced to circles, quarters and bars. Reads like a logo. |
+| 7 | Layered Paper | `paper-cut` | Stacked card with real drop shadows and a leafy frame. |
+| 8 | Chibi Sticker | `chibi` | Big head, tiny body, die-cut border. Holds something from your photo. |
+| 9 | Icon Buddy | `app-icon` | Your face is the tile. Extreme close-up, unmistakable at 24 px. |
+| 10 | Little Walker | `walker` | Full-body editorial character out for a stroll. |
+| 11 | Summer Anime Film | `anime-film` | Cel shading over a painted sky. Warm, nostalgic, a little cinematic. |
+| 12 | Manga Ink | `manga` | Black, white and screentone with focus lines. |
+| 13 | 1930s Cartoon | `rubber-hose` | Pie-cut eyes, white gloves and film grain. |
+| 14 | Pop Art Halftone | `pop-art` | Sixties comic print: Ben-Day dots, primaries and a burst. |
+| 15 | Saturday Morning | `saturday` | Bouncy TV-cartoon shapes: bulging eyes, bean nose, giant grin. |
+| 16 | Clay Bust | `clay` | Modelled in soft clay under studio light, thumbprints included. |
+| 17 | Vinyl Figure | `vinyl` | Collectible designer toy: oversized head, glossy paint, tiny shoes. |
+| 18 | Crochet Doll | `amigurumi` | Amigurumi: yarn stitches wrap the whole form, with safety-button eyes. |
+| 19 | Wooden Peg Doll | `peg-doll` | Turned beech, hand-painted hair and shirt, visible grain. |
+| 20 | Foil Balloon | `foil-balloon` | Every part is an inflated mylar balloon with studio reflections. |
+| 21 | Papercraft Cube | `paper-cube` | Fold-up cube head in three-quarter view. Pixel-crisp, desk-toy charm. |
+| 22 | Embroidered Patch | `embroidery` | Thousands of satin stitches on twill, with a merrowed edge. |
+| 23 | Felt Applique | `felt` | Wool felt cut-outs, blanket-stitched by hand. |
+| 24 | Stained Glass | `stained-glass` | Leaded panes with light pouring through a radiating window. |
+| 25 | Roman Mosaic | `mosaic` | Hand-set stone tiles that follow the contours of your face. |
+| 26 | Iced Biscuit | `icing` | Royal icing flooded onto a baked biscuit. Looks edible. |
+| 27 | Enamel Pin | `enamel-pin` | Hard enamel in polished gold cloisons. The one people ask about. |
+| 28 | Watercolour | `watercolour` | Loose washes, blooms and darkened edges over a pencil sketch. |
+| 29 | Painted Portrait | `gouache` | Painted stroke by stroke from the photo, coarse brush first. † |
+| 30 | Risograph | `riso` | Two spot inks, slightly misregistered, on uncoated stock. † |
+| 31 | Woodblock Print | `woodblock` | Bokashi sky, rolling waves and brush-weight outlines on washi. |
+| 32 | Coloured Pencil | `pencil` | Layered hatching on toothy paper, warm and unhurried. |
+| 33 | Linocut | `linocut` | One dark ink, chunky gouge marks radiating behind you. |
+| 34 | Screenprint Poster | `screenprint` | Your photo cut into five flat inks with smooth stencil edges. † |
+| 35 | Banknote Engraving | `engraving` | Swelling guilloche lines carry all the shading, like currency. † |
+| 36 | Pixel Hero | `pixel` | 32 x 32 game portrait with a limited palette and hand-placed features. |
+| 37 | Low-Poly Facets | `low-poly` | The 478-point face mesh, folded into soft triangular facets. † |
+| 38 | Neon Sign | `neon` | Bent-glass tubing glowing on a brick wall. |
+| 39 | Single Line | `one-line` | One continuous stroke, never lifting the pen. |
+| 40 | Topographic | `topographic` | Your real facial relief as stacked elevation contours. † |
+| 41 | Confetti Dots | `confetti` | Packed circles, small where detail matters. Stand back and it smiles. |
+| 42 | Cosy Bear Hood | `bear-hood` | You in a plush bear onesie. Peak comfort. |
+| 43 | Garden Sprite | `leaf-sprite` | Grown from the plants in your background: leafy hair in your own hairstyle. |
+| 44 | Cat You | `cat-self` | A cat with your hair as its markings, your brows and your grin. |
+| 45 | Friendly Robot | `robot` | Screen-faced helper bot with your fringe as a head plate. |
+
+## How it works
+
+1. **Measure** (`analyze.py`). MediaPipe finds 478 face points and separates hair, skin and clothes. From these come face shape, hairline, brow angle, eye spacing, nose, smile, colours and neckline.
+2. **Describe** (`FaceSpec`). About twenty numbers and outlines, saved as `spec.json`. This is the only thing most styles see.
+3. **Restage** (`figure.py`). The measured face is moved onto each style's own head shape, so your fringe and smile survive on a doll, a robot or a potted plant.
+4. **Draw** (`styles/`). Vector shapes, a small 3D renderer (`sdf.py`), or simulated materials such as thread, glass, enamel and ink.
+
+## Add a style
+
+```python
+from avatarlab.styles import style
+from avatarlab.figure import Fig
+from avatarlab.svg import SVG
+
+@style('my-style', 'My Style', 'Clean characters', 'One line about it.')
+def my_style(c):
+    f, s = Fig(c.spec, blink=c.blink), SVG()
+    s.rect(0, 0, 1024, 1024, f.pal.tint(.9, .05))
+    s.path(f.face(), f.pal.skin)
+    for lock in f.hair():
+        s.path(lock, f.pal.hair)
+    return s
+```
+
+Put it in one of the files in `avatarlab/styles/` (a new file also needs its name in `load()` there). The tests pick it up automatically.
+
+## Test
+
+```bash
+pip install -e '.[test]'
+pytest -n auto
+```
+
+The tests use an invented face (`demo.py`), so no real person's photo is in this repository. `input/`, `out/` and photo files are git-ignored for the same reason.

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "avatarlab"
+version = "0.1.0"
+description = "Turn one photo into dozens of hand-designed 2D avatars, entirely on your own machine."
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26", "scipy>=1.11", "pillow>=10", "opencv-python-headless>=4.8",
+  "mediapipe>=0.10.30", "resvg-py>=0.3", "shapely>=2.0", "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-xdist>=3"]
+
+[project.scripts]
+avatarlab = "avatarlab.cli:main"
+
+[tool.setuptools.package-data]
+avatarlab = ["gallery.html"]
+
+[tool.setuptools.packages.find]
+include = ["avatarlab*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
