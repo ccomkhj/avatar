@@ -5,8 +5,7 @@ __pycache__/
 build/
 dist/
 .pytest_cache/
-# Models are downloaded on first run
-avatarlab/models/
+.ruff_cache/
 # Never commit people's photos or anything derived from them
 input/
 out/
