@@ -74,6 +74,7 @@ def _job(sid, out, size, animate, circle, motion):
 
 def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, circle=False, draft=False, motion=True, glasses=None, beard=None, log=print):
     """Render styles for one photo. Returns (spec, {style id: [files]}, {style id: error})."""
+    from . import sdf
     from .analyze import analyze
     from .styles import load
     reg = load()
@@ -104,9 +105,13 @@ def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, cir
     args = (out, size, animate, circle, motion or animate)
     n = min(jobs or os.cpu_count() or 1, len(ids))
     if n == 1:
-        _init(spec, photo, draft, threads=None if len(ids) == 1 else 1)
-        for s in ids:
-            collect(s, partial(_job, s, *args))
+        before = sdf.DRAFT, sdf.THREADS
+        _init(spec, photo, draft, threads=jobs or os.cpu_count() or 1)
+        try:
+            for s in ids:
+                collect(s, partial(_job, s, *args))
+        finally:
+            sdf.DRAFT, sdf.THREADS = before
     else:                                                 # spawn: the face models have started threads, which must not be forked
         with ProcessPoolExecutor(n, mp_context=get_context('spawn'), initializer=_init, initargs=(spec, photo, draft)) as ex:
             fs = {ex.submit(_job, s, *args): s for s in ids}

@@ -5,6 +5,7 @@ from conftest import STYLES
 from PIL import Image
 
 import avatarlab
+from avatarlab import sdf
 from avatarlab.cli import main
 from avatarlab.demo import demo_spec
 
@@ -36,6 +37,12 @@ def test_default_is_one_storybook_avatar(tmp_path, invented_photo):
     names = {str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()}
     assert {'storybook.png', 'storybook-circle.png', 'spec.json', 'index.html', 'avatar.js', 'rig/storybook.json'} <= names
     assert not any(s in n for n in names for s in STYLES if s != 'storybook')
+
+
+def test_a_single_3d_style(tmp_path, invented_photo):
+    before = sdf.DRAFT, sdf.THREADS
+    assert main([invented_photo, '-o', str(tmp_path / 'out'), '-s', 'paper-cube', '--still', '--draft', '--size', '128']) == 0
+    assert (tmp_path / 'out' / 'paper-cube.png').exists() and (sdf.DRAFT, sdf.THREADS) == before
 
 
 def test_choosing_styles_and_leaving_out_glasses(tmp_path, invented_photo):
