@@ -1,0 +1,6 @@
+/* The presenter is a flat avatar: smaller than the plugin's 3D person, so the figure has more room. */
+body:has(.demo-character) { --person: 13.5vw; }
+.demo-character { height: 44vh; }
+.demo-character canvas { width: 230%; }
+.pin span { font-size: 1.12rem; }
+.code { font-size: 1.02rem; }

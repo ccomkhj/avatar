@@ -12,3 +12,18 @@ out/
 *.jpg
 *.jpeg
 *.heic
+
+# Videos are made again from demos/*/; only the finished ones in docs/media/ are kept
+demos/*/audio/
+demos/*/states/
+demos/*/frames/
+demos/*/me/
+demos/*/page/index.html
+demos/*/raw.mp4
+demos/*/timeline.jsonl
+demos/*/my-voice.wav
+demos/*/clicks.json
+demos/*/*.mp4
+demos/*/*.srt
+demos/*/transcript.md
+demos/*/*.editmap.json

@@ -1,0 +1,103 @@
+1
+00:00:00,000 --> 00:00:00,398
+Hello.
+
+2
+00:00:00,398 --> 00:00:02,652
+I am not a person, I am a drawing.
+
+3
+00:00:02,652 --> 00:00:07,293
+avatarlab makes somebody like me from one photo, on your own computer.
+
+4
+00:00:07,293 --> 00:00:08,619
+Let me show you how.
+
+5
+00:00:08,633 --> 00:00:11,141
+Take it apart, and you find seven layers.
+
+6
+00:00:11,141 --> 00:00:13,772
+The paper and the plants stand at the back.
+
+7
+00:00:13,772 --> 00:00:17,867
+Then come body, head and hair, and the face and glasses go on last.
+
+8
+00:00:17,867 --> 00:00:20,211
+Your photo decides how each one looks.
+
+9
+00:00:20,211 --> 00:00:23,820
+avatarlab measures the outline of your head and your hair,
+
+10
+00:00:23,820 --> 00:00:27,304
+and it takes the colours of your hair, skin and clothes.
+
+11
+00:00:27,304 --> 00:00:32,054
+So another person gets another avatar, with their own hair, glasses or beard.
+
+12
+00:00:32,067 --> 00:00:33,103
+Now let it talk.
+
+13
+00:00:33,103 --> 00:00:37,701
+It listens to a recording and picks one of six mouths, again and again.
+
+14
+00:00:37,701 --> 00:00:40,292
+The bars are what I am saying right now.
+
+15
+00:00:40,292 --> 00:00:44,632
+It goes by the sound and not by the words, so any language will do.
+
+16
+00:00:44,633 --> 00:00:45,634
+Let it move, too.
+
+17
+00:00:45,634 --> 00:00:48,989
+It closes its eyes for a moment, because staring is rude.
+
+18
+00:00:48,989 --> 00:00:52,932
+And it has an arm to point with, which I have been using all along.
+
+19
+00:00:52,933 --> 00:00:57,599
+And if paper is not for you, there are other styles, forty-five in all.
+
+20
+00:00:57,599 --> 00:01:01,933
+Here is the same person in clay, in yarn, in neon, and as a robot.
+
+21
+00:01:01,933 --> 00:01:02,807
+Back to paper.
+
+22
+00:01:02,807 --> 00:01:08,173
+You get a picture, a moving figure for your web page, and videos from your recordings.
+
+23
+00:01:08,173 --> 00:01:12,455
+To try it, install avatarlab from GitHub and give it a bright photo,
+
+24
+00:01:12,455 --> 00:01:15,100
+because a dim one makes the skin too dark.
+
+25
+00:01:15,100 --> 00:01:17,658
+Leave the hat at home, it can't draw one.
+
+26
+00:01:17,658 --> 00:01:18,594
+And it is free.

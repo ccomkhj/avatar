@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>avatarlab in 3D</title>
+<link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="stage-3d.css">
+<link rel="stylesheet" href="host.css">
+</head>
+<body data-states="step=0 step=1 step=2 step=3 step=4 step=5 step=6 step=7 step=8">
+<div class="stage3d"><canvas id="stage" aria-label="A paper avatar that comes apart into its layers"></canvas><div class="pins" id="pins"></div></div>
+<section class="panel"><nav class="steps"></nav><div id="words" aria-live="polite"></div></section>
+
+<div hidden>
+<img id="paper" src="layer-paper.webp" alt=""><img id="plants" src="layer-plants.webp" alt=""><img id="body" src="layer-body.webp" alt=""><img id="head" src="layer-head.webp" alt=""><img id="hair" src="layer-hair.webp" alt=""><img id="face" src="layer-face.webp" alt=""><img id="glasses" src="layer-glasses.webp" alt="">
+<img id="m-M" src="part-M.webp" alt=""><img id="m-S" src="part-S.webp" alt=""><img id="m-E" src="part-E.webp" alt=""><img id="m-A" src="part-A.webp" alt=""><img id="m-O" src="part-O.webp" alt=""><img id="m-U" src="part-U.webp" alt="">
+<img id="lids" src="part-blink.webp" alt=""><img id="arm" src="part-arm.webp" alt="">
+<img id="p1" src="person-1.webp" alt=""><img id="p2" src="person-2.webp" alt=""><img id="p5" src="person-5.webp" alt=""><img id="p6" src="person-6.webp" alt="">
+<img id="s0" src="style-soft-flat.webp" alt=""><img id="s1" src="style-clay.webp" alt=""><img id="s2" src="style-ink-doodle.webp" alt=""><img id="s3" src="style-amigurumi.webp" alt=""><img id="s4" src="style-pop-art.webp" alt="">
+<img id="s5" src="style-pixel.webp" alt=""><img id="s6" src="style-paper-cut.webp" alt=""><img id="s7" src="style-neon.webp" alt=""><img id="s8" src="style-watercolour.webp" alt=""><img id="s9" src="style-vinyl.webp" alt="">
+<img id="s10" src="style-stained-glass.webp" alt=""><img id="s11" src="style-chibi.webp" alt=""><img id="s12" src="style-embroidery.webp" alt=""><img id="s13" src="style-robot.webp" alt=""><img id="s14" src="style-anime-film.webp" alt="">
+<img id="h-base" src="storybook.webp" alt=""><img id="h-parts" src="storybook-parts.webp" alt="">
+</div>
+
+<template data-panel="step=0"><h2>One photo in. An avatar out.</h2><p>It blinks, talks and points.</p><p class="fact">Drawn on your own computer, without an image generator. Everyone you see here is invented.</p></template>
+<template data-panel="step=1"><h2>It is seven layers of paper.</h2><p>Paper, plants, body, head, hair, face and glasses.</p><p class="fact">These are the real layers of the drawing, pulled apart.</p></template>
+<template data-panel="step=2"><h2>Your photo decides how they look.</h2><p><span class="chip" style="--c:#2456d6"></span>Outline of head and hair</p><p><span class="chip" style="--c:#e9bd9c"></span>Skin colour</p><p><span class="chip" style="--c:#b5562a"></span>Hair colour</p><p><span class="chip" style="--c:#e0a93b"></span>Colour of the clothes</p></template>
+<template data-panel="step=3"><h2>Another photo, another person.</h2><p>Hair, skin, glasses, beard and clothes follow the photo. The plant follows the colours behind the person.</p></template>
+<template data-panel="step=4"><h2>Sound picks one of six mouths.</h2><p>By its loudness and tone, not by the words.</p><p class="fact">On computer voices it was not tuned on, it picks the right vowel shape 77 % of the time.</p></template>
+<template data-panel="step=5"><h2>It blinks and points.</h2><p>Closed eyes for a moment, and an arm for five directions: left, right, up, and both corners.</p></template>
+<template data-panel="step=6"><h2>45 styles. Here are fifteen.</h2><p>The same person each time.</p><p class="fact">Storybook, the paper one, is the style you get if you ask for nothing else.</p></template>
+<template data-panel="step=7"><h2>You get files for your work.</h2><p><b>A picture</b> for a profile or a slide.</p><p><b>A moving figure</b> for a web page.</p><p><b>A video</b> of the avatar speaking your recording.</p><p class="fact">Your photo is not uploaded anywhere.</p></template>
+<template data-panel="step=8"><h2>Try it with your photo.</h2><p class="code">pip install \<br>&nbsp; git+https://github.com/ccomkhj/avatar<br>avatarlab portrait.jpg</p><p>Use a bright photo. Hats and curls are not drawn.</p><p class="fact">Free, Apache 2.0.</p></template>
+
+<script src="three.min.js"></script>
+<script src="shape.js"></script>
+<script src="cues.js"></script>
+<script src="stage-3d.js"></script>
+<script src="scene.js"></script>
+<script src="stage.js"></script>
+</body>
+</html>

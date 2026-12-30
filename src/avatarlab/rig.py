@@ -23,6 +23,7 @@ from .figure import VISEMES
 
 F = np.float32
 SIZE = 768
+DRAWN = 1024                                              # every pose is drawn at this size and then reduced to SIZE
 WAYS = ('left', 'upleft', 'up', 'upright', 'right')
 
 # How each style points. from: 'below' = the forearm slides up in front of the chest,
@@ -110,7 +111,8 @@ def _box(a, pad=2):
 
 
 def build(style, ctx, size=SIZE, still=None):
-    """-> dict(base, patches {name: rgba}, meta). still = the finished picture, if you already have it."""
+    """-> dict(base, patches {name: rgba}, meta). still = the finished picture, if you already have it at DRAWN px.
+    At any other size it differs a little everywhere, and what moves could not be told from the rest."""
     from .styles import Ctx
     pose = lambda **k: Ctx(ctx.spec, ctx.photo, **k)
     place = PLACE.get(style.id, BELOW)
@@ -119,7 +121,7 @@ def build(style, ctx, size=SIZE, still=None):
     solid = style.fn.__module__.endswith('.solid')
 
     def shot(**k):
-        return _fit(style.render(pose(**k), 1024)[0], size)
+        return _fit(style.render(pose(**k), DRAWN)[0], size)
 
     def part(k, b):
         """3D: trace only box b of pose k and lay it over the base."""

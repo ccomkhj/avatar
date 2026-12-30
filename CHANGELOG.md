@@ -5,6 +5,8 @@
 - Licensed under Apache 2.0.
 - New glasses and beard models, fitted on openly licensed photos instead of a research-only set. Fewer beards are wrongly added.
 - `--glasses` and `--beard` let you choose the kind yourself. They replace `--no-glasses` and `--no-beard`, which still work.
+- Fixed: with a `--size` larger than 768 that is not 1024, the moving parts of some styles failed.
+- Two videos in the README, and their sources in `demos/`.
 
 ## 1.0.0
 

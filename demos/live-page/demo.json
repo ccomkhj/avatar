@@ -1,0 +1,144 @@
+{
+ "title": "avatarlab: the page you get",
+ "product": "avatarlab",
+ "audience": "someone who has just made an avatar",
+ "purpose": "feature-announcement",
+ "outcome": "They can talk, point and switch styles on the page, and take it with them",
+ "target_duration_s": 48,
+ "viewport": {
+  "width": 1920,
+  "height": 1080
+ },
+ "voice": {
+  "backend": "kokoro",
+  "voice": "af_heart",
+  "pronounce": {
+   "avatarlab": "avatar lab"
+  }
+ },
+ "scenes": [
+  {
+   "id": "page",
+   "title": "The page you get",
+   "url": "file:///home/user/avatar/demos/live-page/me/index.html#storybook",
+   "narration": "This is the page avatarlab writes for you. It opens in any browser. The avatar in it is already awake: it blinks by itself.",
+   "actions": [
+    {
+     "type": "point",
+     "target": "the big avatar",
+     "at": "the avatar in it"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "Use my recording"
+    }
+   ]
+  },
+  {
+   "id": "talk",
+   "title": "Talk",
+   "url": "file:///home/user/avatar/demos/live-page/me/index.html#storybook",
+   "narration": "Press Talk, and it speaks. Everybody else joins in, like a choir that never had to rehearse. Now give it your own recording, and it follows that one. This is my voice, so it is saying what I say.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Talk button",
+     "at": "Press Talk"
+    },
+    {
+     "type": "upload",
+     "target": "the Use my recording button",
+     "at": "give it your own",
+     "files": [
+      "my-voice.wav"
+     ]
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "Playing my-voice.wav"
+    }
+   ]
+  },
+  {
+   "id": "point",
+   "title": "Point",
+   "url": "file:///home/user/avatar/demos/live-page/me/index.html#storybook",
+   "narration": "The arrows move the arm. It can point to the left, at your first idea, then point up at the chart, and then to the right, at whatever people should read next.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Point left button",
+     "at": "to the left"
+    },
+    {
+     "type": "click",
+     "target": "the Point up button",
+     "at": "point up at"
+    },
+    {
+     "type": "click",
+     "target": "the Point right button",
+     "at": "to the right"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "Blink"
+    }
+   ]
+  },
+  {
+   "id": "style",
+   "title": "Another style",
+   "url": "file:///home/user/avatar/demos/live-page/me/index.html#storybook",
+   "narration": "Ask for more styles, and you choose between them here. This is clay, with thumbprints. And this is crochet, and nobody had to count the stitches. The person stays the same, and so do the moves.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Clay Bust tile",
+     "at": "This is clay"
+    },
+    {
+     "type": "click",
+     "target": "the Crochet Doll tile",
+     "at": "this is crochet"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "Crochet Doll"
+    }
+   ]
+  },
+  {
+   "id": "use",
+   "title": "Take it with you",
+   "url": "file:///home/user/avatar/demos/live-page/me/index.html#storybook",
+   "narration": "It also has to work small. On white and on black, because that is how chats show it. When you like it, copy the folder into your own page.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Nordic Storybook tile",
+     "at": "It also has to"
+    },
+    {
+     "type": "point",
+     "target": "the small round pictures",
+     "at": "on white and on black"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "Nordic Storybook"
+    }
+   ]
+  }
+ ]
+}

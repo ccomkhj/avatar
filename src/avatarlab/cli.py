@@ -64,7 +64,7 @@ def _job(sid, out, size, animate, circle, motion):
         files.append(f'{sid}-circle.png')
     if motion:
         from . import rig
-        rig.save(rig.build(st, ctx, still=im if size >= rig.SIZE else None), out / 'rig')
+        rig.save(rig.build(st, ctx, still=im if size == rig.DRAWN else None), out / 'rig')
         files += [f'rig/{sid}{e}' for e in ('.webp', '-parts.webp', '.json')]
         if animate:
             from .dub import loop

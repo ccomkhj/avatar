@@ -14,5 +14,10 @@ Glasses and beard models (src/avatarlab/extras.npz)
 Sample voice (src/avatarlab/player/hello.mp3)
   Spoken by SVOX Pico, Copyright (C) 2008-2009 SVOX AG, Apache License 2.0.
 
+Videos (docs/media/, sources in demos/)
+  Made with product-demo (https://github.com/ccomkhj/product-demo), Apache License 2.0.
+  Spoken by Kokoro-82M (https://huggingface.co/hexgrad/Kokoro-82M), Apache License 2.0.
+  The live page is shown in the fonts Figtree and Gabarito, SIL Open Font License 1.1.
+
 Downloaded on first use, not included
   MediaPipe face landmarker and selfie segmentation models by Google, Apache License 2.0.

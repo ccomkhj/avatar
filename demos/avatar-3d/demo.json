@@ -1,0 +1,225 @@
+{
+ "title": "avatarlab in 3D: how an avatar is made",
+ "product": "avatarlab",
+ "audience": "someone who opens the repository for the first time",
+ "purpose": "custom",
+ "outcome": "They know what comes out, what their photo decides, how it talks and points, and how to try it",
+ "viewport": {
+  "width": 1920,
+  "height": 1080
+ },
+ "voice": {
+  "backend": "kokoro",
+  "voice": "af_heart",
+  "pronounce": {
+   "avatarlab": "avatar lab"
+  }
+ },
+ "scenes": [
+  {
+   "id": "hello",
+   "title": "One photo in, an avatar out",
+   "url": "file:///home/user/avatar/demos/avatar-3d/page/index.html#step=0",
+   "narration": "Hello. I am not a person, I am a drawing. avatarlab makes somebody like me from one photo, on your own computer. Let me show you how.",
+   "actions": [],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "without an image generator"
+    }
+   ]
+  },
+  {
+   "id": "layers",
+   "title": "Seven layers of paper",
+   "url": "file:///home/user/avatar/demos/avatar-3d/page/index.html#step=0",
+   "narration": "Take it apart, and you find seven layers. The paper and the plants stand at the back. Then come body, head and hair, and the face and glasses go on last.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Take it apart pin",
+     "at": "Take it apart",
+     "state": "step=1"
+    },
+    {
+     "type": "point",
+     "target": "the Plants pin",
+     "at": "the plants",
+     "part": "plants"
+    },
+    {
+     "type": "point",
+     "target": "the Hair pin",
+     "at": "and hair",
+     "part": "hair"
+    },
+    {
+     "type": "point",
+     "target": "the Glasses pin",
+     "at": "glasses go on",
+     "part": "glasses"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "real layers of the drawing"
+    }
+   ]
+  },
+  {
+   "id": "photo",
+   "title": "Your photo decides",
+   "url": "file:///home/user/avatar/demos/avatar-3d/page/index.html#step=1",
+   "narration": "Your photo decides how each one looks. avatarlab measures the outline of your head and your hair, and it takes the colours of your hair, skin and clothes. So another person gets another avatar, with their own hair, glasses or beard.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Hair pin",
+     "at": "Your photo",
+     "state": "step=2"
+    },
+    {
+     "type": "point",
+     "target": "the Outline pin",
+     "at": "the outline",
+     "part": "measure"
+    },
+    {
+     "type": "point",
+     "target": "the Skin pin",
+     "at": "skin and clothes",
+     "part": "skin"
+    },
+    {
+     "type": "click",
+     "target": "the Another person pin",
+     "at": "another person",
+     "state": "step=3"
+    },
+    {
+     "type": "point",
+     "target": "the Other people pin",
+     "at": "glasses or beard",
+     "part": "ann"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "The plant follows"
+    }
+   ]
+  },
+  {
+   "id": "talk",
+   "title": "Sound picks the mouth",
+   "url": "file:///home/user/avatar/demos/avatar-3d/page/index.html#step=3",
+   "narration": "Now let it talk. It listens to a recording and picks one of six mouths, again and again. The bars are what I am saying right now. It goes by the sound and not by the words, so any language will do.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Let it talk pin",
+     "at": "let it talk",
+     "state": "step=4"
+    },
+    {
+     "type": "point",
+     "target": "the Six mouths pin",
+     "at": "six mouths",
+     "part": "mouthA"
+    },
+    {
+     "type": "point",
+     "target": "the This voice pin",
+     "at": "The bars",
+     "part": "sound"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "not by the words"
+    }
+   ]
+  },
+  {
+   "id": "move",
+   "title": "It blinks and points",
+   "url": "file:///home/user/avatar/demos/avatar-3d/page/index.html#step=4",
+   "narration": "Let it move, too. It closes its eyes for a moment, because staring is rude. And it has an arm to point with, which I have been using all along.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Let it move pin",
+     "at": "Let it move",
+     "state": "step=5"
+    },
+    {
+     "type": "point",
+     "target": "the Closed eyes pin",
+     "at": "closes its eyes",
+     "part": "shut"
+    },
+    {
+     "type": "point",
+     "target": "the Arm pin",
+     "at": "an arm to point",
+     "part": "arm"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "and an arm for five directions"
+    }
+   ]
+  },
+  {
+   "id": "styles",
+   "title": "45 styles",
+   "url": "file:///home/user/avatar/demos/avatar-3d/page/index.html#step=5",
+   "narration": "And if paper is not for you, there are other styles, forty-five in all. Here is the same person in clay, in yarn, in neon, and as a robot.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Other styles pin",
+     "at": "other styles",
+     "state": "step=6"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "The same person each time"
+    }
+   ]
+  },
+  {
+   "id": "end",
+   "title": "Try it",
+   "url": "file:///home/user/avatar/demos/avatar-3d/page/index.html#step=6",
+   "narration": "Back to paper. You get a picture, a moving figure for your web page, and videos from your recordings. To try it, install avatarlab from GitHub and give it a bright photo, because a dim one makes the skin too dark. Leave the hat at home, it can't draw one. And it is free.",
+   "actions": [
+    {
+     "type": "click",
+     "target": "the Back to paper pin",
+     "at": "Back to paper",
+     "state": "step=7"
+    },
+    {
+     "type": "click",
+     "target": "the Try it pin",
+     "at": "To try it",
+     "state": "step=8"
+    }
+   ],
+   "expected_outcomes": [
+    {
+     "type": "visible_text",
+     "text": "Hats and curls are not drawn"
+    }
+   ]
+  }
+ ]
+}

@@ -1,40 +1,63 @@
 # avatarlab
 
-Turns one portrait photo into a personal 2D avatar that blinks, talks and points. It runs on your own machine: no LLM, no image generator, no API.
+**One photo in. An avatar that talks out.**
 
-![Eight different people in the same storybook style](docs/people.webp)
+Give it one portrait photo and get a **drawn avatar that blinks, speaks with your voice and points** at what you explain.
+It runs on your own computer: no image generator, no chatbot, no API key. Free and open source.
 
-*Invented people. Hair, skin, glasses, beard and clothes come from each photo, and the plant from the colours behind the person.*
+[![CI](https://github.com/ccomkhj/avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/ccomkhj/avatar/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB)](pyproject.toml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-## Quick start
+[![A paper avatar comes apart in 3D into its seven layers. A second avatar explains how the photo decides them, how sound picks the mouth, and how the arm points.](docs/media/avatar-3d.webp)](docs/media/avatar-3d.mp4?raw=true)
+
+**Nobody stood in front of a camera.** The presenter is an avatarlab avatar too, and avatarlab moves the lips to the voice.
+[Watch it with sound](docs/media/avatar-3d.mp4?raw=true) (1:19).
+
+## Install
 
 ```bash
 pip install git+https://github.com/ccomkhj/avatar
+```
+
+You need Python 3.10 or newer, and `ffmpeg` for videos. On Linux, also run `apt-get install libegl1 libgles2`.
+
+## Make your avatar
+
+```bash
 avatarlab portrait.jpg -o me --circle
 ```
 
-Open `me/index.html` to see the avatar live: press **Talk**, use your own recording, or aim the arm.
+Open `me/index.html` and press **Talk**.
 
-| File | What it is |
+| You get | Use it for |
 |---|---|
-| `storybook.png` | The avatar, 1024 px |
-| `storybook-circle.png` | Round and transparent, for a profile picture (`--circle`) |
-| `rig/` and `avatar.js` | The moving avatar for your own page |
-| `spec.json` | What was measured in the photo |
+| `storybook.png` | A slide or a document, 1024 px |
+| `storybook-circle.png` | A profile picture, round and transparent |
+| `index.html` | Trying it out: talk, blink, point |
+| `rig/` and `avatar.js` | A moving avatar on your own web page |
 
-**Needs** Python 3.10 or newer, and `ffmpeg` for videos. On Linux, MediaPipe also needs `apt-get install libegl1 libgles2`. The first run downloads two small face models from Google's MediaPipe store into `~/.cache/avatarlab`; after that it works offline. Your photo is never uploaded.
+[![The page avatarlab writes: a click makes the avatar talk, then it follows a recording, points in three directions, and changes into clay and crochet.](docs/media/live-page.webp)](docs/media/live-page.mp4?raw=true)
 
-## Make it speak
+This is the real page being clicked: [watch it with sound](docs/media/live-page.mp4?raw=true) (0:49).
 
-<img src="docs/motion.webp" width="256" alt="The avatar talks, blinks and points">
+## Make it present for you
+
+Record what you want to say, then:
 
 ```bash
 avatarlab dub me storybook voice.mp3 -o talk.mp4 --point right@1.5-3
 ```
 
-Any audio or video file works as the voice, in any language. `--point` can be repeated; the ways are `left`, `upleft`, `up`, `upright` and `right`.
+<img src="docs/motion.webp" width="256" alt="The avatar talks, blinks and points">
 
-On your own web page, copy `me/avatar.js` and `me/rig/`:
+The lips follow the sound and not the words, so any language works. Here the arm points right from second 1.5 to 3.
+Repeat `--point` as often as you like, with `left`, `upleft`, `up`, `upright` or `right`.
+
+<details>
+<summary><b>Put it on your own web page</b></summary>
+
+Copy `me/avatar.js` and `me/rig/` next to your page:
 
 ```html
 <canvas id="me"></canvas>
@@ -49,23 +72,10 @@ Avatar.load(document.getElementById('me'), 'rig/storybook.json').then(a => {   /
 </script>
 ```
 
-## Options
+</details>
 
-| Option | Meaning |
-|---|---|
-| `-o DIR` | Where to write the results |
-| `--styles a,b` or `all` | Other looks: there are [45 styles](docs/styles.md) |
-| `--glasses KIND` | `none`, `thin`, `bold` or `sun`, instead of what the photo seems to show |
-| `--beard KIND` | `none`, `stubble`, `moustache`, `goatee` or `full`, likewise |
-| `--circle` | Also write a transparent circular crop |
-| `--animate` | Also write a looping `.webp` that blinks, talks and points |
-| `--still` | Picture only, no moving parts |
-| `--size N` | Picture size in pixels |
-| `--draft` | Faster, rougher 3D styles |
-| `-j N` | Number of parallel jobs |
-| `--list` | List the styles |
-
-From Python:
+<details>
+<summary><b>Use it from Python</b></summary>
 
 ```python
 from avatarlab import render
@@ -73,19 +83,56 @@ from avatarlab import render
 image, svg = render('portrait.jpg', 'storybook')      # image: numpy array, 0..1
 ```
 
-## Photos that work
+</details>
 
-One person facing the camera, hair visible, bright and even light. Skin colour is taken from the photo as it is, so a dim photo gives an avatar with darker skin than the person has. The tool warns when something covers the hair or face, or when the head is turned.
+## Everybody looks different
 
-It does not draw hats, jewellery or curls (curly hair keeps its outline). Glasses and beards are sometimes missed or wrongly added ([how often](docs/how-it-works.md#glasses-and-beards)). For an avatar you will present, look once and set `--glasses` or `--beard` yourself if needed.
+![Eight different people in the same storybook style](docs/people.webp)
+
+Head, hair, skin, glasses, beard and clothes come from the photo, and the plant takes the colours behind the person.
+These eight people are invented, like everyone in the videos.
+
+**Not your style?** There are [45 styles](docs/styles.md), from clay to neon. Try `--styles clay,neon,pixel` or `--styles all`.
+
+## How it works
+
+1. **Measure:** small face models find the outline of head and hair, the eyes, the mouth, glasses and beard, and the colours.
+2. **Draw:** those numbers become a drawing, layer by layer. Nothing is generated from a prompt.
+3. **Move:** six mouths, closed eyes and an arm are drawn as extra parts, ready to be swapped in.
+4. **Speak:** loudness and tone of a recording pick the mouth, again and again.
+
+The details, and how often it is right, are in [How it works](docs/how-it-works.md).
+
+## Questions people ask first
+
+- **Is my photo uploaded?** No. The first run downloads two small face models from Google. After that it works offline.
+- **May I use it at work?** Yes, also in commercial work. Make avatars only of people who agreed to it.
+- **Which photo works best?** One person facing the camera, hair visible, in bright and even light. A dim photo gives an avatar with darker skin than the person has.
+- **What can't it draw?** Hats, jewellery and curls (curly hair keeps its outline).
+- **The glasses or the beard are wrong?** That happens [sometimes](docs/how-it-works.md#glasses-and-beards). Set them yourself, for example `--glasses thin` or `--beard none`.
+
+## All options
+
+| Option | Meaning |
+|---|---|
+| `-o DIR` | Where to write the results |
+| `--styles a,b` or `all` | Other looks than storybook |
+| `--glasses KIND` | `none`, `thin`, `bold` or `sun`, instead of what the photo seems to show |
+| `--beard KIND` | `none`, `stubble`, `moustache`, `goatee` or `full`, likewise |
+| `--circle` | Also write a transparent circular picture |
+| `--animate` | Also write a looping `.webp` that blinks, talks and points |
+| `--still` | Picture only, no moving parts |
+| `--size N` | Picture size in pixels |
+| `--draft` | Faster, rougher 3D styles |
+| `-j N` | Number of parallel jobs |
+| `--list` | List the styles |
 
 ## More
 
-- [All 45 styles](docs/styles.md)
-- [How it works](docs/how-it-works.md)
+- [All 45 styles](docs/styles.md), [How it works](docs/how-it-works.md), [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md): set-up, tests, adding a style
-- [Changelog](CHANGELOG.md)
+- [How the two videos were made](demos/README.md), with [product-demo](https://github.com/ccomkhj/product-demo). Change a sentence or the presenter, and make them again.
 
 ## License
 
-[Apache 2.0](LICENSE): free to use, change and share, also at work. [NOTICE](NOTICE) lists the parts that come from others.
+[Apache 2.0](LICENSE): free to use, change and share. [NOTICE](NOTICE) lists the parts that come from others.

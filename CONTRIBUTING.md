@@ -33,6 +33,7 @@ The tests and the pictures in `docs/` use invented faces (`avatarlab.demo`). `in
 | `src/avatarlab/lipsync.py`, `dub.py` | Sound to mouth shapes, and to video |
 | `src/avatarlab/gallery.py`, `gallery.html` | The page written next to the results |
 | `scripts/make_docs_images.py` | Redraws the pictures in `docs/` |
+| `demos/` | [Sources of the two videos](demos/README.md) in the README |
 | `scripts/fit_extras.py` | Fits the glasses and beard models again, and measures them |
 
 ## Add a style
