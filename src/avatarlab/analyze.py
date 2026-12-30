@@ -164,19 +164,8 @@ def _segment(rgb):
             return np.stack([np.squeeze(m.numpy_view()).copy() for m in r.confidence_masks])
 
 
-def analyze(path):
-    im = ImageOps.exif_transpose(Image.open(path)).convert('RGB')
-    im.thumbnail((2400, 2400), Image.LANCZOS)
-    full = np.asarray(im)
-    s = min(1.0, 1024 / max(full.shape[:2]))
-    small = cv2.resize(full, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
-    try:
-        lm, blend = _landmarks(small)
-        lm = lm / s
-    except NoFace:
-        lm, blend = _search(full)
-
-    # --- align: remove head roll, centre on the eyes, normalise scale
+def align(full, lm):
+    """Remove head roll, centre on the eyes, normalise scale. -> crop N x N, valid mask, landmarks in crop pixels."""
     eL, eR = lm[[33, 133], :2].mean(0), lm[[263, 362], :2].mean(0)
     a = np.arctan2(*(eR - eL)[::-1])
     R = np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
@@ -189,8 +178,23 @@ def analyze(path):
     crop = cv2.warpAffine(full, A, (N, N), flags=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     valid = cv2.warpAffine(np.ones(full.shape[:2], np.uint8), A, (N, N)) > 0
     px = np.c_[lm[:, :2], np.ones(len(lm))] @ A.T
-    fu = (px - [OX, OY]) / U
+    return crop, valid, px
 
+
+def analyze(path):
+    im = ImageOps.exif_transpose(Image.open(path)).convert('RGB')
+    im.thumbnail((2400, 2400), Image.LANCZOS)
+    full = np.asarray(im)
+    s = min(1.0, 1024 / max(full.shape[:2]))
+    small = cv2.resize(full, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    try:
+        lm, blend = _landmarks(small)
+        lm = lm / s
+    except NoFace:
+        lm, blend = _search(full)
+
+    crop, valid, px = align(full, lm)
+    fu = (px - [OX, OY]) / U
     seg = _segment(crop)
     soft = np.stack([cv2.GaussianBlur(m, (0, 0), 1.6) for m in seg])
     lab = soft.argmax(0)

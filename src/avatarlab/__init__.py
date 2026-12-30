@@ -2,7 +2,7 @@
 from .analyze import FaceSpec, NoFace, analyze
 from .styles import REGISTRY, Ctx, load
 
-__version__ = '1.0.0'
+__version__ = '1.1.0'
 __all__ = ['FaceSpec', 'NoFace', 'analyze', 'REGISTRY', 'Ctx', 'load', 'render']
 
 

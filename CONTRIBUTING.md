@@ -33,6 +33,7 @@ The tests and the pictures in `docs/` use invented faces (`avatarlab.demo`). `in
 | `src/avatarlab/lipsync.py`, `dub.py` | Sound to mouth shapes, and to video |
 | `src/avatarlab/gallery.py`, `gallery.html` | The page written next to the results |
 | `scripts/make_docs_images.py` | Redraws the pictures in `docs/` |
+| `scripts/fit_extras.py` | Fits the glasses and beard models again, and measures them |
 
 ## Add a style
 
@@ -63,3 +64,7 @@ Put it in one of the files in `avatarlab/styles/` (a new file also needs its nam
 ## Release
 
 Change `__version__` in `src/avatarlab/__init__.py`, add an entry to `CHANGELOG.md`, then `python -m build`.
+
+## License
+
+Contributions are accepted under the project's [Apache 2.0 licence](LICENSE). Data used to fit a model must allow commercial use, and its sources belong in `scripts/` and [NOTICE](NOTICE).

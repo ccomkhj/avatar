@@ -1,0 +1,18 @@
+avatarlab
+Copyright 2026 The avatarlab authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Glasses and beard models (src/avatarlab/extras.npz)
+  Fitted on photos from Open Images V7 (https://storage.googleapis.com/openimages/web/).
+  The annotations are by Google LLC, licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/); some were corrected and beard kinds added.
+  The photos are listed there as CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/).
+  No photo is included here. In the source repository, scripts/extras_sources.csv names
+  every photo with its author and page.
+
+Sample voice (src/avatarlab/player/hello.mp3)
+  Spoken by SVOX Pico, Copyright (C) 2008-2009 SVOX AG, Apache License 2.0.
+
+Downloaded on first use, not included
+  MediaPipe face landmarker and selfie segmentation models by Google, Apache License 2.0.

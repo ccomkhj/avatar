@@ -45,10 +45,22 @@ def test_a_single_3d_style(tmp_path, invented_photo):
     assert (tmp_path / 'out' / 'paper-cube.png').exists() and (sdf.DRAFT, sdf.THREADS) == before
 
 
-def test_choosing_styles_and_leaving_out_glasses(tmp_path, invented_photo):
+def test_without_options_the_photo_decides(tmp_path, invented_photo):
+    assert main([invented_photo, '-o', str(tmp_path), '--still', '--size', '64']) == 0
+    spec = avatarlab.FaceSpec.load(tmp_path / 'spec.json')
+    assert spec.glasses['thick'] == .5 and spec.beard == demo_spec().beard
+
+
+def test_old_option_names(tmp_path, invented_photo):
+    assert main([invented_photo, '-o', str(tmp_path), '--still', '--size', '64', '--no-glasses', '--no-beard']) == 0
+    assert avatarlab.FaceSpec.load(tmp_path / 'spec.json').glasses == {}
+
+
+def test_choosing_styles_glasses_and_beard(tmp_path, invented_photo):
     out = tmp_path / 'out'
-    assert main([invented_photo, '-o', str(out), '--styles', 'soft-flat, storybook', '--still', '--no-glasses', '--size', '128']) == 0
+    assert main([invented_photo, '-o', str(out), '--styles', 'soft-flat, storybook', '--still', '--glasses', 'none', '--beard', 'goatee', '--size', '128']) == 0
     assert {p.name for p in out.iterdir()} == {'soft-flat.png', 'soft-flat.svg', 'storybook.png', 'spec.json'}
-    assert avatarlab.FaceSpec.load(out / 'spec.json').glasses == {}
+    spec = avatarlab.FaceSpec.load(out / 'spec.json')
+    assert spec.glasses == {} and spec.beard['kind'] == 'goatee'
     assert main([invented_photo, '-o', str(out), '--styles', 'nope']) == 1
     assert np.asarray(Image.open(out / 'storybook.png')).shape == (128, 128, 3)

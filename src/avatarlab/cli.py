@@ -11,6 +11,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 from . import __version__
+from .extras import BEARDS, GLASSES
 
 DEFAULT_STYLE = 'storybook'
 
@@ -72,9 +73,10 @@ def _job(sid, out, size, animate, circle, motion):
     return sid, files, time.time() - t
 
 
-def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, circle=False, draft=False, motion=True, glasses=None, beard=None, log=print):
-    """Render styles for one photo. Returns (spec, {style id: [files]}, {style id: error})."""
-    from . import sdf
+def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, circle=False, draft=False, motion=True, glasses='auto', beard='auto', log=print):
+    """Render styles for one photo. Returns (spec, {style id: [files]}, {style id: error}).
+    `glasses` and `beard`: 'auto' follows the photo, or one of the kinds in extras.py."""
+    from . import extras, sdf
     from .analyze import analyze
     from .styles import load
     reg = load()
@@ -85,10 +87,7 @@ def build(photo_path, out, styles=None, size=1024, jobs=None, animate=False, cir
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     spec, photo = analyze(photo_path)
-    if glasses is False:
-        spec.glasses = {}
-    if beard is False:
-        spec.beard = {}
+    extras.choose(spec, glasses, beard)
     for w in spec.warnings:
         log(f'note: {w}')
     spec.save(out / 'spec.json')
@@ -137,8 +136,10 @@ def main(argv=None):
     ap.add_argument('--size', type=int, default=1024, help='PNG size in pixels (default: 1024)')
     ap.add_argument('--animate', action='store_true', help='also write a looping animated WebP: blink, talk, point')
     ap.add_argument('--still', action='store_true', help='pictures only: skip the moving parts and the gallery page (faster)')
-    ap.add_argument('--no-glasses', action='store_true', help='draw no glasses, whatever the photo shows')
-    ap.add_argument('--no-beard', action='store_true', help='draw no facial hair, whatever the photo shows')
+    ap.add_argument('--glasses', choices=GLASSES, default='auto', help='follow the photo (auto) or decide yourself')
+    ap.add_argument('--no-glasses', dest='glasses', action='store_const', const='none', default='auto', help=argparse.SUPPRESS)      # 1.0
+    ap.add_argument('--no-beard', dest='beard', action='store_const', const='none', default='auto', help=argparse.SUPPRESS)
+    ap.add_argument('--beard', choices=BEARDS, default='auto', help='follow the photo (auto) or decide yourself')
     ap.add_argument('--circle', action='store_true', help='also write circular, transparent cut-outs')
     ap.add_argument('--draft', action='store_true', help='fast, lower-resolution 3D styles')
     ap.add_argument('-j', '--jobs', type=int, help='parallel workers (default: all cores)')
@@ -159,7 +160,7 @@ def main(argv=None):
     from .analyze import NoFace
     try:
         _, done, errors = build(a.photo, a.out, None if a.styles == 'all' else [s.strip() for s in a.styles.split(',')], a.size, a.jobs, a.animate, a.circle, a.draft, not a.still,
-                                glasses=False if a.no_glasses else None, beard=False if a.no_beard else None)
+                                glasses=a.glasses, beard=a.beard)
     except (NoFace, KeyError, FileNotFoundError) as e:
         print(f'error: {e.args[0] if e.args else e}', file=sys.stderr)
         return 1

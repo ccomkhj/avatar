@@ -55,7 +55,8 @@ Avatar.load(document.getElementById('me'), 'rig/storybook.json').then(a => {   /
 |---|---|
 | `-o DIR` | Where to write the results |
 | `--styles a,b` or `all` | Other looks: there are [45 styles](docs/styles.md) |
-| `--no-glasses`, `--no-beard` | Leave them out, whatever the photo shows |
+| `--glasses KIND` | `none`, `thin`, `bold` or `sun`, instead of what the photo seems to show |
+| `--beard KIND` | `none`, `stubble`, `moustache`, `goatee` or `full`, likewise |
 | `--circle` | Also write a transparent circular crop |
 | `--animate` | Also write a looping `.webp` that blinks, talks and points |
 | `--still` | Picture only, no moving parts |
@@ -74,9 +75,9 @@ image, svg = render('portrait.jpg', 'storybook')      # image: numpy array, 0..1
 
 ## Photos that work
 
-One person facing the camera, hair visible, even light. The tool warns when something covers the hair or face, or when the head is turned.
+One person facing the camera, hair visible, bright and even light. Skin colour is taken from the photo as it is, so a dim photo gives an avatar with darker skin than the person has. The tool warns when something covers the hair or face, or when the head is turned.
 
-It does not draw hats, jewellery or curls (curly hair keeps its outline). Glasses and beards are sometimes missed or wrongly added; [how often, and why](docs/how-it-works.md#glasses-and-beards).
+It does not draw hats, jewellery or curls (curly hair keeps its outline). Glasses and beards are sometimes missed or wrongly added ([how often](docs/how-it-works.md#glasses-and-beards)). For an avatar you will present, look once and set `--glasses` or `--beard` yourself if needed.
 
 ## More
 
@@ -85,4 +86,6 @@ It does not draw hats, jewellery or curls (curly hair keeps its outline). Glasse
 - [Contributing](CONTRIBUTING.md): set-up, tests, adding a style
 - [Changelog](CHANGELOG.md)
 
-The small glasses and beard models were fitted on *Labeled Faces in the Wild*, a photo set made for research. Check its terms before commercial use.
+## License
+
+[Apache 2.0](LICENSE): free to use, change and share, also at work. [NOTICE](NOTICE) lists the parts that come from others.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Licensed under Apache 2.0.
+- New glasses and beard models, fitted on openly licensed photos instead of a research-only set. Fewer beards are wrongly added.
+- `--glasses` and `--beard` let you choose the kind yourself. They replace `--no-glasses` and `--no-beard`, which still work.
+
 ## 1.0.0
 
 - **Nordic Storybook is the main style.** `avatarlab photo.jpg` now makes only that one, in seconds; use `--styles all` for all 45.

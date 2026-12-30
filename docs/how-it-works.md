@@ -8,9 +8,21 @@
 
 ## Glasses and beards
 
-Glasses and beards are found by two tiny linear models (`extras.npz`, 10 KB) fitted on the public research photo set *Labeled Faces in the Wild*. On people they were not fitted on, they find 91 % of glasses (1 % false alarms) and 91 % of beards (5 % false alarms, mostly stubble). When they are wrong, use `--no-glasses` or `--no-beard`, or edit `glasses` and `beard` in `spec.json`. The photo set was made for research, so check its terms before commercial use.
+Two tiny linear models (`extras.npz`, 10 KB) look for them. Measured on photos by photographers they had not seen:
 
-The beard model mistakes shadows on dark skin for hair more easily, so it asks for stronger evidence there. After that change the false alarms on the darkest faces were level with those on medium skin (7 % and 6 %), but still above the lightest faces (2 %). These groups were small, so read the numbers as rough.
+| | Found | Wrongly added |
+|---|---|---|
+| Glasses and sunglasses | 93 % of 166 | 2.5 % of 278 |
+| Beards and moustaches | 87 % of 367 | 3.5 % of 371 |
+
+- The kind of beard (moustache, goatee, full) is right in 78 % of cases.
+- Stubble is a coin toss: 45 % of such faces get a light beard.
+- More is missed on dark faces and in dark photos: in the darkest quarter, 87 % of glasses and 78 % of beards are found.
+- These were everyday photos with odd light and faces. The limits were chosen on the same photos, so expect slightly worse.
+
+When the result is wrong, say what you want with `--glasses` and `--beard`, or edit `glasses` and `beard` in `spec.json`.
+
+The models were fitted on about 4,000 photos from [Open Images](https://storage.googleapis.com/openimages/web/), which lists them as CC BY 2.0, a licence that allows commercial use. Google does not guarantee the licence of each photo. No photo is part of this project; `scripts/extras_sources.csv` names each one with its author, and `scripts/fit_extras.py` repeats the fitting and the numbers above.
 
 ## Lip sync
 

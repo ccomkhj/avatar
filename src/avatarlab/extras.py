@@ -1,9 +1,9 @@
 """Glasses and facial hair, read from the photo with two very small linear models.
 
-No network, no API: `extras.npz` holds about 2,000 numbers. Glasses are judged by
-the edges around the eyes, facial hair by colour and texture of the lower face
-compared with the same person's cheeks. The beard model still sees shadows on dark
-skin as hair more easily, so it needs stronger evidence there (`find_beard`)."""
+No network, no API: `extras.npz` holds a few thousand numbers. Glasses are judged by
+the edges around the eyes, facial hair by the edges around mouth and chin and by the
+colour of the lower face compared with the same person's cheeks. Both were fitted on
+openly licensed photos: see scripts/fit_extras.py. `choose` overrules them."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -15,6 +15,10 @@ import numpy as np
 from . import color as K
 
 W, H = 64, 40
+GLASSES_LIMIT = .75     # draw glasses above this score; a pair too many looks worse than one too few
+NONE_LIMIT = .25        # draw facial hair only when "none" is less likely than this
+GLASSES = ('auto', 'none', 'thin', 'bold', 'sun')               # what `choose` accepts
+BEARDS = ('auto', 'none', 'stubble', 'moustache', 'goatee', 'full')
 KINDS = ('full', 'goatee', 'moustache', 'none')
 CENTRE = [164, 0, 18, 200, 199, 175, 152]
 PAIRS = [(37, 267), (39, 269), (40, 270), (92, 322), (165, 391), (167, 393), (186, 410), (57, 287), (43, 273), (106, 335), (182, 406), (204, 424),
@@ -30,20 +34,32 @@ def _weights():
         return {k: z[k].astype(np.float32) for k in z.files}
 
 
-def eye_patch(rgb, lm):
-    """Upright grey 64 x 40 patch with the eyes at fixed spots. rgb: float 0..1."""
-    lm = np.asarray(lm)[:, :2]
+def _patch(face, middle, y, gap):
+    """Upright grey 64 x 40 patch: `middle` lands on row y, the eyes are `gap` pixels apart."""
+    lm = face.lm
     a, b = lm[[33, 133, 160, 144, 158, 153]].mean(0), lm[[263, 362, 387, 373, 385, 380]].mean(0)
-    m, d = (a + b) / 2, b - a
-    s = np.hypot(*d)
-    u = d / s
+    s = np.hypot(*(b - a))
+    u = (b - a) / s
     v = np.array([-u[1], u[0]])
-    g = np.asarray(rgb, np.float32) @ np.array([.299, .587, .114], np.float32)
-    k = s / 30
+    m = (a + b) / 2 if middle is None else lm[middle].mean(0)
+    g = face.rgb @ np.array([.299, .587, .114], np.float32)
+    k = s / gap
     if k > 1.3:
         g = cv2.GaussianBlur(g, (0, 0), k * .45)
-    A = cv2.getAffineTransform(np.float32([m, m + u * s, m + v * s]), np.float32([[31.5, 15], [61.5, 15], [31.5, 45]]))
+    A = cv2.getAffineTransform(np.float32([m, m + u * s, m + v * s]), np.float32([[31.5, y], [31.5 + gap, y], [31.5, y + gap]]))
     return cv2.warpAffine(g, A, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def eye_edges(face):
+    """-> edges around the eyes, and the same for the mirrored face."""
+    g = _patch(face, None, 15, 30)
+    return edges(g), edges(g[:, ::-1].copy())
+
+
+def chin_edges(face):
+    """Edges around mouth and chin, averaged over both halves of the face."""
+    g = _patch(face, [0, 17], 16, 34)
+    return (edges(g, 8) + edges(g[:, ::-1].copy(), 8)) / 2
 
 
 def edges(g, c=4, n=8):
@@ -59,7 +75,7 @@ def edges(g, c=4, n=8):
 
 
 class _Face:
-    """The aligned photo at 256 px with colour and fine texture at every landmark."""
+    """The aligned photo at 256 px (float 0..1) with colour and fine texture at every landmark."""
     def __init__(self, rgb, lm):
         z = 256 / rgb.shape[0]
         self.rgb = cv2.resize(np.asarray(rgb, np.float32), (256, 256), interpolation=cv2.INTER_AREA) if z != 1 else np.asarray(rgb, np.float32)
@@ -67,7 +83,8 @@ class _Face:
         L = lab[..., 0]
         self.lab, self.soft = lab, cv2.GaussianBlur(lab, (0, 0), 1.6)
         self.tex = cv2.GaussianBlur(np.abs(L - cv2.GaussianBlur(L, (0, 0), 1.6)), (0, 0), 2.) * 4
-        self.q = np.clip(np.round(np.asarray(lm)[:, :2] * z).astype(int), 0, 255)
+        self.lm = np.asarray(lm)[:, :2] * z
+        self.q = np.clip(np.round(self.lm).astype(int), 0, 255)
         self.ref = np.median([self.at(i) for i in CHEEK], 0)
 
     def at(self, i):
@@ -76,13 +93,12 @@ class _Face:
 
     def lower(self):
         d = lambda i: (self.at(i) - self.ref) / [max(self.ref[0], .25), .1, .1, .1]
-        return np.concatenate([d(i) for i in CENTRE] + [(d(a) + d(b)) / 2 for a, b in PAIRS])
+        return np.concatenate([d(i) for i in CENTRE] + [(d(a) + d(b)) / 2 for a, b in PAIRS] + [chin_edges(self)])
 
 
-def glasses_score(rgb, lm):
+def glasses_score(face):
     w = _weights()
-    g = eye_patch(rgb, lm)
-    return float(np.mean([(edges(q) - w['g_mean']) @ w['g_w'] + w['g_b'][0] for q in (g, g[:, ::-1].copy())]))
+    return float(np.mean([(e - w['g_mean']) @ w['g_w'] + w['g_b'][0] for e in eye_edges(face)]))
 
 
 def beard_scores(face):
@@ -93,10 +109,9 @@ def beard_scores(face):
     return e / e.sum()
 
 
-def find_glasses(rgb, lm, face=None):
-    if glasses_score(rgb, lm) < .25:
+def find_glasses(face):
+    if glasses_score(face) < GLASSES_LIMIT:
         return {}
-    face = face or _Face(rgb, lm)
     q, L = face.q, face.lab[..., 0]
     skin = float(face.ref[0])
     gap = np.hypot(*(q[263] - q[33]))
@@ -119,10 +134,9 @@ def find_glasses(rgb, lm, face=None):
     return dict(color=colour, thick=round(thick, 2), dark=dark)
 
 
-def find_beard(rgb, lm, face=None):
-    face = face or _Face(rgb, lm)
+def find_beard(face):
     p = beard_scores(face)
-    if p[3] > .15 + .27 * np.clip((face.ref[0] - .42) / .30, 0, 1):
+    if p[3] > NONE_LIMIT:
         return {}
     kind = KINDS[int(np.argmax(p[:3]))]
     lab = np.array([face.at(i)[:3] for pr in HAIRY[kind] for i in pr])
@@ -137,4 +151,20 @@ def find_beard(rgb, lm, face=None):
 
 def find(rgb, lm):
     face = _Face(rgb, lm)
-    return find_glasses(rgb, lm, face), find_beard(rgb, lm, face)
+    return find_glasses(face), find_beard(face)
+
+
+def choose(spec, glasses='auto', beard='auto'):
+    """Overrule the photo. What was measured (frame and hair colour) is kept where it fits."""
+    if glasses not in GLASSES or beard not in BEARDS:
+        raise ValueError(f'glasses must be one of {GLASSES}, beard one of {BEARDS}')
+    if glasses == 'none':
+        spec.glasses = {}
+    elif glasses != 'auto':
+        colour = spec.glasses.get('color') or K.from_lch(.28, .03, 60)
+        spec.glasses = dict(color=colour, thick=dict(thin=.1, bold=.85, sun=.6)[glasses], dark=glasses == 'sun')
+    if beard == 'none':
+        spec.beard = {}
+    elif beard != 'auto':
+        colour = spec.beard.get('color') or spec.brow_color
+        spec.beard = dict(kind='full' if beard == 'stubble' else beard, color=colour, strength=.3 if beard == 'stubble' else 1.0)

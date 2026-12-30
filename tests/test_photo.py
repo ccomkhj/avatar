@@ -29,3 +29,14 @@ def test_spec_round_trip(tmp_path):
     s = demo_spec()
     s.save(tmp_path / 's.json')
     assert json.dumps(FaceSpec.load(tmp_path / 's.json').hair) == json.dumps(s.hair)
+
+
+@pytest.mark.parametrize('glasses', extras.GLASSES[1:])
+@pytest.mark.parametrize('beard', extras.BEARDS[1:])
+def test_choosing_glasses_and_beard_yourself(glasses, beard):
+    spec = demo_spec()
+    extras.choose(spec, glasses, beard)
+    assert bool(spec.glasses) == (glasses != 'none') and spec.glasses.get('dark', False) == (glasses == 'sun')
+    assert spec.beard.get('kind') in ((None,) if beard == 'none' else extras.KINDS[:3])
+    with pytest.raises(ValueError):
+        extras.choose(spec, 'monocle', 'auto')
