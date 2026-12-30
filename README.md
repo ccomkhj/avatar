@@ -12,7 +12,7 @@ It runs on your own computer: no image generator, no chatbot, no API key. Free a
 [![A paper avatar comes apart in 3D into its seven layers. A second avatar explains how the photo decides them, how sound picks the mouth, and how the arm points.](docs/media/avatar-3d.webp)](docs/media/avatar-3d.mp4?raw=true)
 
 **Nobody stood in front of a camera.** The presenter is an avatarlab avatar too, and avatarlab moves the lips to the voice.
-[Watch it with sound](docs/media/avatar-3d.mp4?raw=true) (1:19).
+[Download it with sound](docs/media/avatar-3d.mp4?raw=true) (1:19).
 
 ## Install
 
@@ -39,7 +39,7 @@ Open `me/index.html` and press **Talk**.
 
 [![The page avatarlab writes: a click makes the avatar talk, then it follows a recording, points in three directions, and changes into clay and crochet.](docs/media/live-page.webp)](docs/media/live-page.mp4?raw=true)
 
-This is the real page being clicked: [watch it with sound](docs/media/live-page.mp4?raw=true) (0:49).
+This is the real page being clicked: [download it with sound](docs/media/live-page.mp4?raw=true) (0:49).
 
 ## Make it present for you
 
