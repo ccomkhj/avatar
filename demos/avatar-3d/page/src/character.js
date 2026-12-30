@@ -4,7 +4,7 @@
  * The mouth follows cues.js: avatarlab's lipsync.py run over this very narration.
  */
 (() => {
-  const meta = {"mouth": [444, 575], "blink": [399, 477], "arm": {"kind": "below", "ways": {"right": ["arm", 215.0, 1130.0, -24, 0, null], "left": ["arm", 809.0, 1130.0, -24, 1, null], "upright": ["arm", 640.0, 1150.0, -58, 0, null], "upleft": ["arm", 384.0, 1150.0, -58, 1, null], "up": ["arm", 835.0, 1160.0, -91, 0, null]}, "at": {"arm": [47.0, 65.0]}}, "cells": {"arm": [2, 2, 649, 144], "rest": [653, 2, 135, 96], "M": [790, 2, 135, 96], "S": [2, 148, 135, 96], "E": [139, 148, 135, 96], "A": [276, 148, 135, 96], "O": [413, 148, 135, 96], "U": [550, 148, 135, 96], "blink": [687, 148, 226, 62]}};
+  const meta = window.RIG; // written by make_assets.py
   const box = document.createElement("div"), canvas = document.createElement("canvas"), g = canvas.getContext("2d");
   box.className = "demo-character";
   box.setAttribute("aria-hidden", "true");

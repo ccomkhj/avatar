@@ -1,8 +1,14 @@
 """Draws the pictures of the 3D page from invented people, with avatarlab's own code.
 
     python demos/avatar-3d/make_assets.py
+
+With --presenter it makes a copy of the page in which somebody else presents: the person in a spec.json that avatarlab wrote.
+
+    python demos/avatar-3d/make_assets.py --presenter me/spec.json --out out/avatar-3d-me
 """
+import argparse
 import json
+import shutil
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -12,6 +18,7 @@ from PIL import Image
 
 from avatarlab import load, rig, sdf
 from avatarlab import raster as R
+from avatarlab.analyze import FaceSpec
 from avatarlab.demo import demo_spec
 from avatarlab.figure import Fig
 from avatarlab.styles import Ctx, character
@@ -87,6 +94,31 @@ def save(a, name, size=None, q=90):
     im.save(SRC / name, quality=q, method=6)
 
 
+def presenter(story, ctx, folder):
+    """The moving avatar without its paper: only what is not paper or plants stays."""
+    host = layers(ctx)
+    a = 1 - np.prod([1 - host[k][..., 3] for k in LAYERS[2:]], 0)
+    q = rig.build(story, ctx, 1024)
+    q['base'] = np.dstack([q['base'][..., :3], a])
+    rig.save(q, folder)
+    meta = json.loads((folder / 'storybook.json').read_text())
+    (folder / 'rig.js').write_text(f"window.RIG = {json.dumps({k: meta[k] for k in ('mouth', 'blink', 'arm', 'cells')})};\n")
+
+
+def copy_with(spec, out):
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(SRC, out / 'page' / 'src', dirs_exist_ok=True)
+    if (HERE / 'audio').exists():
+        shutil.copytree(HERE / 'audio', out / 'audio', dirs_exist_ok=True)
+    demo = json.loads((HERE / 'demo.json').read_text())
+    for s in demo['scenes']:
+        s['url'] = f"file://{out / 'page' / 'index.html'}#{s['url'].split('#')[1]}"
+    (out / 'demo.json').write_text(json.dumps(demo, indent=1, ensure_ascii=False) + '\n')
+    page = out / 'page' / 'src' / 'index.html'
+    page.write_text(page.read_text().replace('Everyone you see here is invented.', 'Only the presenter is a real person.'))
+    presenter(load()['storybook'], Ctx(FaceSpec.load(spec)), out / 'page' / 'src')
+
+
 def main():
     SRC.mkdir(parents=True, exist_ok=True)
     book = load()
@@ -102,13 +134,7 @@ def main():
         save(p, f'part-{k}.webp')
     for i in (1, 2, 5, 6):
         save(np.asarray(story.render(who[i], 768)[0])[..., :3], f'person-{i}.webp', 512)
-    # the presenter stands without paper behind them: only what is not paper or plants stays
-    host = layers(who[3])
-    a = 1 - np.prod([1 - host[k][..., 3] for k in LAYERS[2:]], 0)
-    q = rig.build(story, who[3], 1024)
-    q['base'] = np.dstack([q['base'][..., :3], a])
-    rig.save(q, SRC)
-    print('host', json.dumps(q['meta'])[:300])
+    presenter(story, who[3], SRC)
     f = Fig(who[0].spec, cy=500, s=165, round=.42, down=.80, power=2.15, w=1.08, pose=who[0])      # the same figure as in `storybook`
     step = lambda q, n: np.round(np.asarray(q)[::max(len(q) // n, 1)], 1).tolist()
     p = PEOPLE[0]
@@ -128,4 +154,13 @@ def other(name):
 
 
 if __name__ == '__main__':
-    main()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--presenter', type=Path, metavar='SPEC', help='spec.json of the person who presents')
+    ap.add_argument('--out', type=Path, help='where to put the copy, for example under out/, which git ignores')
+    a = ap.parse_args()
+    if a.presenter and a.out:
+        copy_with(a.presenter, a.out.resolve())
+    elif a.presenter or a.out:
+        ap.error('--presenter and --out go together')
+    else:
+        main()

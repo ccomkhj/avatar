@@ -41,4 +41,15 @@ pd compose demos/live-page/demo.json
 
 **Into the README.** `CRF=27 FPS=8 Q=42 sh demos/publish.sh avatar-3d` (and `sh demos/publish.sh live-page`) writes the smaller video, its subtitles and the moving preview to `docs/media/`.
 
-**Another voice or presenter.** Change `voice` in `demo.json` (product-demo can also use your own). For another presenter, change `who[3]` in `make_assets.py`; do not commit an avatar of a real person here.
+**Another presenter,** for example you. Make your avatar, then a copy of the video with it:
+
+```bash
+avatarlab portrait.jpg -o out/me
+python demos/avatar-3d/make_assets.py --presenter out/me/spec.json --out out/avatar-3d-me
+sh demos/avatar-3d/check.sh "$PWD/out/avatar-3d-me"
+pd compose out/avatar-3d-me/demo.json
+```
+
+It uses the voice that is already in `demos/avatar-3d/audio/`. Git ignores `out/`, so your avatar stays on your computer.
+
+**Another voice.** Change `voice` in `demo.json` (product-demo can also use your own), then make the voice, the mouth cues and the page again.
